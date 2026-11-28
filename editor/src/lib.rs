@@ -972,10 +972,7 @@ impl Editor {
 
             let mut processed = false;
             let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene
-                .current_interaction_mode
-                .and_then(|current_mode| scene.interaction_modes.get_mut(&current_mode))
-            {
+            if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
                 processed |= current_interaction_mode.on_hot_key_pressed(
                     &hot_key,
                     &mut *scene.controller,
@@ -1088,10 +1085,7 @@ impl Editor {
             };
 
             let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene
-                .current_interaction_mode
-                .and_then(|current_mode| scene.interaction_modes.get_mut(&current_mode))
-            {
+            if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
                 current_interaction_mode.on_hot_key_released(
                     &hot_key,
                     &mut *scene.controller,
@@ -1194,12 +1188,7 @@ impl Editor {
                 current_scene_entry.path.as_ref(),
             );
 
-            if let Some(interaction_mode) =
-                current_scene_entry
-                    .current_interaction_mode
-                    .and_then(|current_mode| {
-                        current_scene_entry.interaction_modes.get_mut(&current_mode)
-                    })
+            if let Some(interaction_mode) = current_scene_entry.interaction_modes.current_mode_mut()
             {
                 interaction_mode.handle_ui_message(
                     message,
@@ -2538,10 +2527,7 @@ impl Editor {
                 .set_render_target(self.engine.user_interfaces.first(), Some(new_render_target));
         }
 
-        if let Some(interaction_mode) = entry
-            .current_interaction_mode
-            .and_then(|current_mode| entry.interaction_modes.get_mut(&current_mode))
-        {
+        if let Some(interaction_mode) = entry.interaction_modes.current_mode_mut() {
             interaction_mode.update(
                 &entry.selection,
                 &mut **controller,

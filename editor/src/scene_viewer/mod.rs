@@ -622,11 +622,9 @@ impl SceneViewer {
 
         // Create new buttons for each mode.
         let scene_entry = scene;
+        let current_mode = scene_entry.interaction_modes.current;
         for mode in scene_entry.interaction_modes.iter_mut() {
-            let button = mode.make_button(
-                &mut ui.build_ctx(),
-                scene_entry.current_interaction_mode.unwrap_or_default() == mode.uuid(),
-            );
+            let button = mode.make_button(&mut ui.build_ctx(), current_mode == Some(mode.uuid()));
             ui.send(
                 button,
                 WidgetMessage::link_with(self.interaction_mode_panel),

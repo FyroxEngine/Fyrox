@@ -58,8 +58,6 @@ pub struct EditorSceneEntry {
     pub command_stack: CommandStack,
     pub controller: Box<dyn SceneController>,
     pub interaction_modes: InteractionModeContainer,
-    pub current_interaction_mode: Option<Uuid>,
-
     pub last_mouse_pos: Option<Vector2<f32>>,
     pub click_mouse_pos: Option<Vector2<f32>>,
     pub sender: MessageSender,
@@ -83,7 +81,6 @@ impl EditorSceneEntry {
                 resource_manager: engine.resource_manager.clone(),
             }),
             interaction_modes: InteractionModeContainer::default(),
-            current_interaction_mode: None,
             last_mouse_pos: None,
             click_mouse_pos: None,
             sender: message_sender,
@@ -135,7 +132,6 @@ impl EditorSceneEntry {
             has_unsaved_changes: false,
             interaction_modes,
             controller: Box::new(game_scene),
-            current_interaction_mode: None,
             last_mouse_pos: None,
             click_mouse_pos: None,
             sender: message_sender,
@@ -171,7 +167,6 @@ impl EditorSceneEntry {
             has_unsaved_changes: false,
             interaction_modes,
             controller: Box::new(UiScene::new(ui, message_sender.clone())),
-            current_interaction_mode: None,
             last_mouse_pos: None,
             click_mouse_pos: None,
             sender: message_sender,
@@ -187,25 +182,8 @@ impl EditorSceneEntry {
     }
 
     pub fn set_interaction_mode(&mut self, engine: &mut Engine, mode: Option<Uuid>) {
-        if self.current_interaction_mode != mode {
-            // Deactivate current first.
-            if let Some(interaction_mode) = self
-                .current_interaction_mode
-                .and_then(|current_mode| self.interaction_modes.get_mut(&current_mode))
-            {
-                interaction_mode.deactivate(&*self.controller, engine);
-            }
-
-            self.current_interaction_mode = mode;
-
-            // Activate new.
-            if let Some(interaction_mode) = self
-                .current_interaction_mode
-                .and_then(|current_mode| self.interaction_modes.get_mut(&current_mode))
-            {
-                interaction_mode.activate(&*self.controller, engine);
-            }
-        }
+        self.interaction_modes
+            .set_current(mode, &*self.controller, engine)
     }
 
     pub fn default_file_info(&self) -> (PathBuf, FileType) {
@@ -252,9 +230,7 @@ impl EditorSceneEntry {
             return true;
         }
 
-        if let Some(interaction_mode) = self
-            .current_interaction_mode
-            .and_then(|id| self.interaction_modes.get_mut(&id))
+        if let Some(interaction_mode) = self.interaction_modes.current_mode_mut()
             && interaction_mode.on_key_up(key, &mut *self.controller, engine)
         {
             return true;
@@ -274,9 +250,7 @@ impl EditorSceneEntry {
             return true;
         }
 
-        if let Some(interaction_mode) = self
-            .current_interaction_mode
-            .and_then(|id| self.interaction_modes.get_mut(&id))
+        if let Some(interaction_mode) = self.interaction_modes.current_mode_mut()
             && interaction_mode.on_key_down(key, &self.selection, &mut *self.controller, engine)
         {
             return true;
@@ -296,10 +270,7 @@ impl EditorSceneEntry {
         let mouse_offset = pos - last_pos;
         let rel_pos = pos - screen_bounds.position;
 
-        if let Some(interaction_mode) = self
-            .current_interaction_mode
-            .and_then(|id| self.interaction_modes.get_mut(&id))
-        {
+        if let Some(interaction_mode) = self.interaction_modes.current_mode_mut() {
             interaction_mode.on_mouse_move(
                 mouse_offset,
                 rel_pos,
@@ -326,9 +297,7 @@ impl EditorSceneEntry {
         settings: &Settings,
     ) {
         if button == MouseButton::Left
-            && let Some(interaction_mode) = self
-                .current_interaction_mode
-                .and_then(|id| self.interaction_modes.get_mut(&id))
+            && let Some(interaction_mode) = self.interaction_modes.current_mode_mut()
         {
             let rel_pos = pos - screen_bounds.position;
             interaction_mode.on_left_mouse_button_up(
@@ -354,9 +323,7 @@ impl EditorSceneEntry {
         settings: &Settings,
     ) {
         if button == MouseButton::Left
-            && let Some(interaction_mode) = self
-                .current_interaction_mode
-                .and_then(|id| self.interaction_modes.get_mut(&id))
+            && let Some(interaction_mode) = self.interaction_modes.current_mode_mut()
         {
             let rel_pos = pos - screen_bounds.position;
 
@@ -385,10 +352,7 @@ impl EditorSceneEntry {
         engine: &mut Engine,
         settings: &Settings,
     ) {
-        if let Some(interaction_mode) = self
-            .current_interaction_mode
-            .and_then(|id| self.interaction_modes.get_mut(&id))
-        {
+        if let Some(interaction_mode) = self.interaction_modes.current_mode_mut() {
             interaction_mode.on_mouse_enter(
                 &self.selection,
                 &mut *self.controller,
@@ -411,10 +375,7 @@ impl EditorSceneEntry {
             .unwrap_or_else(|| engine.user_interfaces.first().cursor_position());
         let rel_pos = last_pos - screen_bounds.position;
 
-        if let Some(interaction_mode) = self
-            .current_interaction_mode
-            .and_then(|id| self.interaction_modes.get_mut(&id))
-        {
+        if let Some(interaction_mode) = self.interaction_modes.current_mode_mut() {
             interaction_mode.on_mouse_leave(
                 rel_pos,
                 &self.selection,

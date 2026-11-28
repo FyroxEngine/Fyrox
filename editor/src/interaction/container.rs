@@ -19,10 +19,13 @@
 // SOFTWARE.
 
 use super::InteractionMode;
+use crate::scene::controller::SceneController;
 use crate::{Message, fyrox::core::uuid::Uuid, message::MessageSender};
+use fyrox::engine::Engine;
 
 #[derive(Default)]
 pub struct InteractionModeContainer {
+    pub current: Option<Uuid>,
     // It is better to use Vec instead of HashMap here, because it keeps the order iteration of the
     // modes the same as the order in which the modes were added to the container. Performance here
     // is not an issue, because there are tiny amount of modes anyway (currently - max 5) and linear
@@ -49,6 +52,37 @@ impl InteractionModeContainer {
             Some(self.container.remove(position))
         } else {
             None
+        }
+    }
+
+    pub fn current_mode(&self) -> Option<&dyn InteractionMode> {
+        self.current
+            .and_then(|current_mode| self.get(&current_mode))
+    }
+
+    pub fn current_mode_mut(&mut self) -> Option<&mut dyn InteractionMode> {
+        self.current
+            .and_then(|current_mode| self.get_mut(&current_mode))
+    }
+
+    pub fn set_current(
+        &mut self,
+        mode: Option<Uuid>,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+    ) {
+        if self.current != mode {
+            // Deactivate current first.
+            if let Some(interaction_mode) = self.current_mode_mut() {
+                interaction_mode.deactivate(controller, engine);
+            }
+
+            self.current = mode;
+
+            // Activate new.
+            if let Some(interaction_mode) = self.current_mode_mut() {
+                interaction_mode.activate(controller, engine);
+            }
         }
     }
 
