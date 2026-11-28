@@ -49,6 +49,9 @@ impl InteractionModeContainer {
     pub fn remove(&mut self, id: &Uuid) -> Option<Box<dyn InteractionMode>> {
         if let Some(position) = self.container.iter().position(|mode| mode.uuid() == *id) {
             self.try_notify_changed();
+            if self.current == Some(*id) {
+                self.current = None;
+            }
             Some(self.container.remove(position))
         } else {
             None
