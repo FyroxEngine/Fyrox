@@ -21,9 +21,10 @@
 use crate::{
     Editor, Message,
     fyrox::{
-        core::dyntype::DynTypeConstructorContainer, core::some_or_return, graph::SceneGraph,
-        gui::inspector::editors::inspectable::InspectablePropertyEditorDefinition,
-        scene::terrain::Brush, scene::terrain::Terrain,
+        core::{dyntype::DynTypeConstructorContainer, reflect::Reflect, some_or_return},
+        graph::SceneGraph,
+        gui::{inspector::editors::inspectable::InspectablePropertyEditorDefinition, key::HotKey},
+        scene::terrain::{Brush, Terrain},
     },
     game_scene::GameScene,
     plugin::EditorPlugin,
@@ -116,6 +117,18 @@ impl EditorPlugin for TerrainPlugin {
                     mode.destroy(&mut scene.graph, ui);
                 }
             }
+        }
+    }
+
+    fn on_hot_key_pressed(&mut self, hotkey: &HotKey, editor: &mut Editor) -> bool {
+        let settings = editor.settings.of_plugin::<TerrainSettings>();
+        if &settings.enable_hotkey == hotkey {
+            editor.message_sender.send(Message::SetInteractionMode(
+                TerrainInteractionMode::type_info().type_uuid,
+            ));
+            true
+        } else {
+            false
         }
     }
 }

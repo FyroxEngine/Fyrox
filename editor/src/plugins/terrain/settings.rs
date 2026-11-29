@@ -19,14 +19,26 @@
 // SOFTWARE.
 
 use crate::settings::Settings;
-use fyrox::core::reflect::prelude::*;
-use fyrox::core::visitor::prelude::*;
-use fyrox::scene::terrain::Brush;
+use fyrox::{
+    core::{reflect::prelude::*, visitor::prelude::*},
+    gui::{key::HotKey, message::KeyCode},
+    scene::terrain::Brush,
+};
 
-#[derive(Visit, Reflect, PartialEq, Default, Clone, Debug)]
+#[derive(Visit, Reflect, PartialEq, Clone, Debug)]
 #[reflect(type_uuid = "84b05c03-a0f2-4713-b42c-95f009699c6a")]
 pub struct TerrainSettings {
     pub brush: Brush,
+    pub enable_hotkey: HotKey,
+}
+
+impl Default for TerrainSettings {
+    fn default() -> Self {
+        Self {
+            brush: Default::default(),
+            enable_hotkey: HotKey::from_key_code(KeyCode::Digit6),
+        }
+    }
 }
 
 pub trait TerrainSettingsExtension {
