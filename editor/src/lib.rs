@@ -172,6 +172,7 @@ use crate::{
     world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
+use fyrox::core::some_or_continue;
 use fyrox::{
     asset::{Resource, collect_used_resources, event::ResourceEvent},
     core::{dyntype::DynTypeConstructorContainer, some_or_return},
@@ -970,8 +971,8 @@ impl Editor {
 
         let modifiers = self.engine.user_interfaces.first_mut().keyboard_modifiers();
         let sender = self.message_sender.clone();
-        let engine = &mut self.engine;
 
+        let plugin_count = self.plugins.0.len();
         if let Some(WidgetMessage::KeyDown(key)) = message.data() {
             let hot_key = HotKey::Some {
                 code: *key,
@@ -979,14 +980,31 @@ impl Editor {
             };
 
             let mut processed = false;
+
+            for i in 0..plugin_count {
+                let mut plugin =
+                    some_or_continue!(self.plugins.0.get_mut(i).and_then(|p| p.take()));
+                processed |= plugin.on_hot_key_pressed(&hot_key, self);
+                if let Some(entry) = self.plugins.0.get_mut(i) {
+                    *entry = Some(plugin);
+                }
+                if processed {
+                    break;
+                }
+            }
+
+            let engine = &mut self.engine;
             let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
-                processed |= current_interaction_mode.on_hot_key_pressed(
-                    &hot_key,
-                    &mut *scene.controller,
-                    engine,
-                    &mut self.settings,
-                );
+
+            if !processed {
+                if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
+                    processed |= current_interaction_mode.on_hot_key_pressed(
+                        &hot_key,
+                        &mut *scene.controller,
+                        engine,
+                        &mut self.settings,
+                    );
+                }
             }
 
             if !processed {
@@ -1092,14 +1110,31 @@ impl Editor {
                 modifiers,
             };
 
-            let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
-                current_interaction_mode.on_hot_key_released(
-                    &hot_key,
-                    &mut *scene.controller,
-                    engine,
-                    &mut self.settings,
-                );
+            let mut processed = false;
+
+            for i in 0..plugin_count {
+                let mut plugin =
+                    some_or_continue!(self.plugins.0.get_mut(i).and_then(|p| p.take()));
+                processed |= plugin.on_hot_key_released(&hot_key, self);
+                if let Some(entry) = self.plugins.0.get_mut(i) {
+                    *entry = Some(plugin);
+                }
+                if processed {
+                    break;
+                }
+            }
+
+            if !processed {
+                let engine = &mut self.engine;
+                let scene = self.scenes.current_scene_entry_mut();
+                if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
+                    current_interaction_mode.on_hot_key_released(
+                        &hot_key,
+                        &mut *scene.controller,
+                        engine,
+                        &mut self.settings,
+                    );
+                }
             }
         }
     }

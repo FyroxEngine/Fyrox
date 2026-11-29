@@ -26,6 +26,7 @@ use crate::{
     },
     settings::Settings,
 };
+use fyrox::gui::key::HotKey;
 
 define_as_any_trait!(EditorPluginAsAny => EditorPlugin);
 
@@ -146,6 +147,22 @@ pub trait EditorPlugin: EditorPluginAsAny {
         #[allow(unused_variables)] message: &Message,
         #[allow(unused_variables)] editor: &mut Editor,
     ) {
+    }
+
+    fn on_hot_key_pressed(
+        &mut self,
+        #[allow(unused_variables)] hotkey: &HotKey,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) -> bool {
+        false
+    }
+
+    fn on_hot_key_released(
+        &mut self,
+        #[allow(unused_variables)] hotkey: &HotKey,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) -> bool {
+        false
     }
 }
 
