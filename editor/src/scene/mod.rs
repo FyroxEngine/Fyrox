@@ -37,7 +37,7 @@ pub struct SceneContainer {
 }
 
 impl SceneContainer {
-    pub fn new(engine: &mut Engine, settings: &mut Settings, sender: MessageSender) -> Self {
+    pub fn new(engine: &mut Engine, settings: &Settings, sender: MessageSender) -> Self {
         Self {
             null_scene: EditorSceneEntry::new_null_scene(engine, settings, sender),
             entries: vec![],

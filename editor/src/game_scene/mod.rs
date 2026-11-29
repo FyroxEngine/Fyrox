@@ -379,7 +379,7 @@ impl GameScene {
                     node.debug_draw(ctx);
                 }
             } else if let Some(navmesh) = node.self_or_field_ref::<NavigationalMesh>() {
-                let navmesh_settings = settings.get::<NavmeshSettings>().unwrap();
+                let navmesh_settings = settings.of_plugin::<NavmeshSettings>();
                 if navmesh_settings.draw_all {
                     let selection = editor_selection.as_navmesh();
 

@@ -68,7 +68,7 @@ impl EditorSceneEntry {
     // Create an entry for when there is no scene using a [`NullSceneController`].
     pub fn new_null_scene(
         engine: &mut Engine,
-        settings: &mut Settings,
+        settings: &Settings,
         message_sender: MessageSender,
     ) -> Self {
         Self {

@@ -20,13 +20,19 @@
 
 use crate::{
     Editor, Message,
-    fyrox::core::some_or_return,
-    fyrox::{graph::SceneGraph, gui::message::UiMessage, scene::navmesh::NavigationalMesh},
+    fyrox::{
+        core::{dyntype::DynTypeConstructorContainer, some_or_return},
+        graph::SceneGraph,
+        gui::{
+            inspector::editors::inspectable::InspectablePropertyEditorDefinition,
+            message::UiMessage,
+        },
+        scene::navmesh::NavigationalMesh,
+    },
     game_scene::{GameScene, Selection},
     plugin::EditorPlugin,
+    settings::Settings,
 };
-use fyrox::core::dyntype::DynTypeConstructorContainer;
-use fyrox::gui::inspector::editors::inspectable::InspectablePropertyEditorDefinition;
 
 use interaction::NavmeshInteractionMode;
 use panel::NavmeshPanel;
@@ -57,6 +63,12 @@ pub struct NavmeshPlugin {
 impl EditorPlugin for NavmeshPlugin {
     fn on_register(&mut self, dyn_type_constructors: &DynTypeConstructorContainer) {
         dyn_type_constructors.add::<NavmeshSettings, ()>("Navmesh Settings");
+    }
+
+    fn on_settings_loaded(&mut self, settings: &mut Settings) {
+        settings
+            .modify()
+            .register_plugin_settings::<NavmeshSettings>();
     }
 
     fn on_start(&mut self, editor: &mut Editor) {

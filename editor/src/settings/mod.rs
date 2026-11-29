@@ -20,7 +20,10 @@
 
 use crate::{
     fyrox::core::{
-        dyntype::DynTypeContainer, futures::executor::block_on, log::Log, reflect::prelude::*,
+        dyntype::{DynType, DynTypeConstructorContainer, DynTypeContainer},
+        futures::executor::block_on,
+        log::Log,
+        reflect::prelude::*,
         visitor::prelude::*,
     },
     settings::{
@@ -31,11 +34,13 @@ use crate::{
         selection::SelectionSettings, windows::WindowsSettings,
     },
 };
-use fyrox::core::dyntype::{DynType, DynTypeConstructorContainer};
-use std::cell::{RefCell, RefMut};
-use std::ops::Deref;
-use std::sync::Arc;
-use std::{collections::HashMap, fmt::Display, path::PathBuf, sync::mpsc::Sender};
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    ops::Deref,
+    path::PathBuf,
+    sync::{Arc, mpsc::Sender},
+};
 
 pub mod build;
 pub mod camera;
@@ -86,34 +91,57 @@ pub struct SettingsData {
     pub windows: WindowsSettings,
     #[reflect(immutable_collection, tag = "Group.Plugins")]
     #[visit(optional)]
-    plugin_settings: RefCell<Vec<DynTypeContainer>>,
+    plugin_settings: Vec<DynTypeContainer>,
 }
 
 impl SettingsData {
-    /// Tries to fetch arbitrary data type from the settings container. If the instance is not found,
-    /// then this method creates a new instance and adds it to the container. This method may fail
-    /// only on
-    pub fn get<T>(&self) -> Option<RefMut<'_, T>>
+    /// Inserts the default state of the given settings type if there's already no such settings.
+    pub fn register_plugin_settings<T>(&mut self)
     where
         T: DynType + Default,
     {
-        let settings = self.plugin_settings.try_borrow_mut().ok()?;
-        RefMut::filter_map(settings, |settings| {
-            // SAFETY: This is safe, because there's only one branch is used to return the value.
-            let settings2 = unsafe { &mut *(settings as *mut Vec<DynTypeContainer>) };
-            if let Some(ret) = settings
-                .iter_mut()
-                .find_map(|container| container.data_mut().ok())
-            {
-                Some(ret)
-            } else {
-                settings2.push(DynTypeContainer::new(T::default()));
-                settings2
-                    .last_mut()
-                    .and_then(|container| container.data_mut().ok())
-            }
-        })
-        .ok()
+        if self.find_plugin_settings::<T>().is_none() {
+            self.plugin_settings
+                .push(DynTypeContainer::new(T::default()))
+        }
+    }
+
+    /// Tries to fetch arbitrary data type from the settings container.
+    pub fn find_plugin_settings<T>(&self) -> Option<&T>
+    where
+        T: DynType,
+    {
+        self.plugin_settings
+            .iter()
+            .find_map(|container| container.data_ref().ok())
+    }
+
+    /// Tries to fetch arbitrary data type from the settings container.
+    pub fn find_plugin_settings_mut<T>(&mut self) -> Option<&mut T>
+    where
+        T: DynType,
+    {
+        self.plugin_settings
+            .iter_mut()
+            .find_map(|container| container.data_mut().ok())
+    }
+
+    /// Tries to fetch arbitrary data type from the settings container.
+    pub fn of_plugin<T>(&self) -> &T
+    where
+        T: DynType,
+    {
+        self.find_plugin_settings()
+            .expect("settings does not exist, did you forgot to use register_plugin_settings?")
+    }
+
+    /// Tries to fetch arbitrary data type from the settings container.
+    pub fn of_plugin_mut<T>(&mut self) -> &mut T
+    where
+        T: DynType,
+    {
+        self.find_plugin_settings_mut()
+            .expect("settings does not exist, did you forgot to use register_plugin_settings?")
     }
 }
 

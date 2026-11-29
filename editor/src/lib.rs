@@ -561,6 +561,10 @@ impl Editor {
             )),
         }
 
+        for plugin in plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
+            plugin.on_settings_loaded(&mut settings);
+        }
+
         let inner_size = PhysicalSize::new(
             settings.windows.window_size.x,
             settings.windows.window_size.y,
@@ -789,7 +793,7 @@ impl Editor {
             );
         }
 
-        let scenes = SceneContainer::new(&mut engine, &mut settings, message_sender.clone());
+        let scenes = SceneContainer::new(&mut engine, &settings, message_sender.clone());
         let editor = Self {
             docking_manager,
             engine,
@@ -908,6 +912,10 @@ impl Editor {
                     "Failed to load settings, fallback to default. Reason: {e:?}"
                 ))
             }
+        }
+
+        for plugin in self.plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
+            plugin.on_settings_loaded(&mut self.settings);
         }
 
         self.menu
@@ -2643,7 +2651,7 @@ impl Editor {
         P: EditorPlugin + 'static,
     {
         plugin.on_register(&self.engine.dyn_type_constructors);
-
+        plugin.on_settings_loaded(&mut self.settings);
         self.plugins.add(plugin);
     }
 

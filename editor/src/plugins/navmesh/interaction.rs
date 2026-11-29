@@ -18,9 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::interaction::{InteractionMode, make_interaction_mode_button};
-use crate::plugins::navmesh::settings::NavmeshSettings;
-use crate::scene::controller::SceneController;
 use crate::{
     command::CommandGroup,
     fyrox::{
@@ -37,19 +34,23 @@ use crate::{
         gui::{BuildContext, button::Button, message::KeyCode},
         scene::{Scene, navmesh::NavigationalMesh},
     },
-    game_scene::interaction::{
-        calculate_gizmo_distance_scaling, gizmo::move_gizmo::MoveGizmo, plane::PlaneKind,
-    },
     game_scene::{
-        GameScene, Selection, SelectionContainer, camera::PickingOptions,
+        GameScene, Selection, SelectionContainer,
+        camera::PickingOptions,
         commands::ChangeSelectionCommand,
+        interaction::{
+            calculate_gizmo_distance_scaling, gizmo::move_gizmo::MoveGizmo, plane::PlaneKind,
+        },
     },
+    interaction::{InteractionMode, make_interaction_mode_button},
     message::MessageSender,
     plugins::navmesh::{
         self,
         command::{AddNavmeshEdgeCommand, DeleteNavmeshVertexCommand, MoveNavmeshVertexCommand},
         selection::{NavmeshEntity, NavmeshSelection},
+        settings::NavmeshSettings,
     },
+    scene::controller::SceneController,
     settings::Settings,
 };
 use std::collections::HashMap;
@@ -118,7 +119,7 @@ impl InteractionMode for NavmeshInteractionMode {
         let scene = &mut engine.scenes[game_scene.scene];
         let camera = &scene.graph[game_scene.camera_controller.camera];
         let ray = camera.make_ray(mouse_pos, frame_size);
-        let navmesh_settings = settings.get::<NavmeshSettings>().unwrap();
+        let navmesh_settings = settings.of_plugin::<NavmeshSettings>();
 
         let gizmo_origin = self.move_gizmo.origin;
         let editor_node = game_scene
@@ -386,7 +387,7 @@ impl InteractionMode for NavmeshInteractionMode {
             self.move_gizmo.origin,
         );
 
-        let navmesh_settings = settings.get::<NavmeshSettings>().unwrap();
+        let navmesh_settings = settings.of_plugin::<NavmeshSettings>();
 
         if let Some(selection) = navmesh::fetch_selection(editor_selection) {
             let mut gizmo_visible = false;
