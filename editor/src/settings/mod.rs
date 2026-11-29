@@ -33,14 +33,9 @@ use crate::{
 };
 use fyrox::core::dyntype::{DynType, DynTypeConstructorContainer};
 use std::cell::{RefCell, RefMut};
+use std::ops::Deref;
 use std::sync::Arc;
-use std::{
-    collections::HashMap,
-    fmt::Display,
-    ops::{Deref, DerefMut},
-    path::PathBuf,
-    sync::mpsc::Sender,
-};
+use std::{collections::HashMap, fmt::Display, path::PathBuf, sync::mpsc::Sender};
 
 pub mod build;
 pub mod camera;
@@ -141,8 +136,8 @@ impl Deref for Settings {
     }
 }
 
-impl DerefMut for Settings {
-    fn deref_mut(&mut self) -> &mut Self::Target {
+impl Settings {
+    pub fn modify(&mut self) -> &mut SettingsData {
         self.need_save = true;
 
         self.subscribers
@@ -150,9 +145,7 @@ impl DerefMut for Settings {
 
         &mut self.settings
     }
-}
 
-impl Settings {
     pub fn load(
         dyn_type_constructors: Arc<DynTypeConstructorContainer>,
     ) -> Result<Self, SettingsError> {

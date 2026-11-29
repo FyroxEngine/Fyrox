@@ -20,55 +20,49 @@
 
 //! Settings window plugin.
 
-use crate::asset::preview::cache::IconRequest;
-use crate::menu::create_menu_item_shortcut;
-use crate::message::MessageSender;
-use crate::plugins::inspector::EditorEnvironment;
 use crate::{
     Editor,
+    asset::preview::cache::IconRequest,
     fyrox::{
-        core::{log::Log, pool::Handle, some_or_return},
-        engine::Engine,
+        asset::manager::ResourceManager,
+        core::{
+            dyntype::DynTypeConstructorContainer,
+            log::Log,
+            pool::Handle,
+            some_or_return,
+            uuid::{Uuid, uuid},
+        },
+        engine::{Engine, GraphicsContext, SerializationContext},
         graph::SceneGraph,
         gui::{
             HorizontalAlignment, Orientation, Thickness, UserInterface,
-            button::{ButtonBuilder, ButtonMessage},
-            dock::DockingManagerMessage,
+            button::{Button, ButtonBuilder, ButtonMessage},
+            clipboard::ClipboardContainer,
+            dock::{DockingManager, DockingManagerMessage},
             grid::{Column, GridBuilder, Row},
             inspector::{
                 Inspector, InspectorBuilder, InspectorContext, InspectorContextArgs,
-                InspectorMessage, PropertyAction, editors::PropertyEditorDefinitionContainer,
+                InspectorEnvironmentContainer, InspectorMessage, PropertyAction,
+                editors::PropertyEditorDefinitionContainer,
             },
-            menu::MenuItemMessage,
+            menu::{MenuItem, MenuItemMessage},
             message::UiMessage,
-            scroll_viewer::{ScrollViewerBuilder, ScrollViewerMessage},
-            searchbar::{SearchBarBuilder, SearchBarMessage},
-            stack_panel::StackPanelBuilder,
-            widget::{WidgetBuilder, WidgetMessage},
-            window::{WindowBuilder, WindowMessage, WindowTitle},
+            scroll_viewer::{ScrollViewer, ScrollViewerBuilder, ScrollViewerMessage},
+            searchbar::{SearchBar, SearchBarBuilder, SearchBarMessage},
+            stack_panel::{StackPanel, StackPanelBuilder},
+            text_box::EmptyTextPlaceholder,
+            widget::{UserData, WidgetBuilder, WidgetMessage},
+            window::{Window, WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
         },
     },
     load_image,
+    menu::create_menu_item_shortcut,
+    message::MessageSender,
     plugin::EditorPlugin,
+    plugins::inspector::EditorEnvironment,
     settings::Settings,
 };
-use fyrox::asset::manager::ResourceManager;
-use fyrox::core::dyntype::DynTypeConstructorContainer;
-use fyrox::core::uuid::{Uuid, uuid};
-use fyrox::engine::{GraphicsContext, SerializationContext};
-use fyrox::gui::button::Button;
-use fyrox::gui::clipboard::ClipboardContainer;
-use fyrox::gui::dock::DockingManager;
-use fyrox::gui::inspector::InspectorEnvironmentContainer;
-use fyrox::gui::menu::MenuItem;
-use fyrox::gui::scroll_viewer::ScrollViewer;
-use fyrox::gui::searchbar::SearchBar;
-use fyrox::gui::stack_panel::StackPanel;
-use fyrox::gui::text_box::EmptyTextPlaceholder;
-use fyrox::gui::widget::UserData;
-use fyrox::gui::window::{Window, WindowAlignment};
-use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::{Arc, mpsc::Sender};
 
 #[derive(Clone, PartialEq)]
 struct GroupName(String);
@@ -288,14 +282,13 @@ impl SettingsWindow {
         let ui = engine.user_interfaces.first_mut();
 
         if message.data::<InspectorMessage>().is_some() {
-            // This is tricky - since Settings has DerefMut impl, it causes infinite syncing loop
-            // if called on each message.
-            let settings_data = &mut **settings;
+            // This is tricky - since any modification to Settings must be done via .modify(), it
+            // causes infinite syncing loop if called on each message.
             Inspector::handle_context_menu_message(
                 self.inspector,
                 message,
                 ui,
-                settings_data,
+                settings.modify(),
                 clipboard,
             );
         }
@@ -304,7 +297,7 @@ impl SettingsWindow {
             if message.destination() == self.ok {
                 ui.send(self.window, WindowMessage::Close);
             } else if message.destination() == self.default {
-                **settings = Default::default();
+                *settings.modify() = Default::default();
 
                 self.sync_to_model(
                     ui,
@@ -333,7 +326,7 @@ impl SettingsWindow {
             if message.destination() == self.inspector {
                 PropertyAction::from_field_action(&property_changed.action).apply(
                     &property_changed.path(),
-                    &mut **settings,
+                    settings.modify(),
                     &mut Log::verify,
                 );
                 self.sync_to_model(

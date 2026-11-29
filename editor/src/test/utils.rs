@@ -49,8 +49,8 @@ pub fn run_editor_test_ex<F: FnOnce(&Path)>(name: &str, before_run: F, plugin: i
     before_run(&path);
 
     let mut settings = Settings::default();
-    settings.windows.window_position = Default::default();
-    settings.windows.window_size = Vector2::repeat(1000.0);
+    settings.modify().windows.window_position = Default::default();
+    settings.modify().windows.window_size = Vector2::repeat(1000.0);
     let mut editor = Editor::new_with_settings(
         Some(StartupData {
             working_directory: path.clone(),

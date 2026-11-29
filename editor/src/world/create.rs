@@ -404,7 +404,7 @@ impl EntityCreator {
                 },
             );
             if let Some(scene_settings) =
-                scene_path.and_then(|p| settings.scene_settings.get_mut(p))
+                scene_path.and_then(|p| settings.modify().scene_settings.get_mut(p))
             {
                 // Insert at the top.
                 scene_settings

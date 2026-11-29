@@ -394,13 +394,14 @@ impl CameraController {
             if let Some(scene_settings) = settings.scene_settings.get(path) {
                 if scene_settings.camera_settings != last_settings {
                     settings
+                        .modify()
                         .scene_settings
                         .get_mut(path)
                         .unwrap()
                         .camera_settings = last_settings;
                 }
             } else {
-                settings.scene_settings.insert(
+                settings.modify().scene_settings.insert(
                     path.to_owned(),
                     SceneSettings {
                         camera_settings: last_settings,

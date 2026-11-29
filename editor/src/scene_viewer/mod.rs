@@ -246,15 +246,15 @@ impl GridSnappingMenu {
 
         if let Some(CheckBoxMessage::Check(Some(value))) = message.data() {
             if message.destination() == self.enabled {
-                settings.move_mode_settings.grid_snapping = *value;
+                settings.modify().move_mode_settings.grid_snapping = *value;
             }
         } else if let Some(NumericUpDownMessage::Value(value)) = message.data() {
             if message.destination() == self.x_step {
-                settings.move_mode_settings.x_snap_step = *value;
+                settings.modify().move_mode_settings.x_snap_step = *value;
             } else if message.destination() == self.y_step {
-                settings.move_mode_settings.y_snap_step = *value;
+                settings.modify().move_mode_settings.y_snap_step = *value;
             } else if message.destination() == self.z_step {
-                settings.move_mode_settings.z_snap_step = *value;
+                settings.modify().move_mode_settings.z_snap_step = *value;
             }
         }
     }
@@ -718,7 +718,7 @@ impl SceneViewer {
                 if let Some(entry) = scenes.entry_by_scene_id(scene_id)
                     && let Some(entry_path) = entry.path.as_ref()
                 {
-                    settings.general.add_startup_scene(entry_path);
+                    settings.modify().general.add_startup_scene(entry_path);
                     self.sender.send(Message::ForceSync);
                 }
             }
@@ -726,7 +726,7 @@ impl SceneViewer {
                 if let Some(entry) = scenes.entry_by_scene_id(scene_id)
                     && let Some(entry_path) = entry.path.as_ref()
                 {
-                    settings.general.remove_startup_scene(entry_path);
+                    settings.modify().general.remove_startup_scene(entry_path);
                     self.sender.send(Message::ForceSync);
                 }
             }
@@ -763,7 +763,7 @@ impl SceneViewer {
                         ))
                     }
                 } else if message.destination() == self.build_profile {
-                    settings.build.selected_profile = *index;
+                    settings.modify().build.selected_profile = *index;
                 } else if message.destination() == self.debug_switches {
                     let items = ui[self.debug_switches].items.deref();
                     if let Some(item) = items.get(*index)

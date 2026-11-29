@@ -937,7 +937,7 @@ impl Editor {
         if let Some(path) = entry.path.as_ref()
             && !self.settings.recent.scenes.contains(path)
         {
-            self.settings.recent.scenes.push(path.clone());
+            self.settings.modify().recent.scenes.push(path.clone());
             self.menu
                 .file_menu
                 .update_recent_files_list(self.engine.user_interfaces.first_mut(), &self.settings);
@@ -1681,7 +1681,7 @@ impl Editor {
         let engine = &mut self.engine;
         if let Some(entry) = self.scenes.entry_by_scene_id_mut(id) {
             if !self.settings.recent.scenes.contains(&path) {
-                self.settings.recent.scenes.push(path.clone());
+                self.settings.modify().recent.scenes.push(path.clone());
                 self.menu
                     .file_menu
                     .update_recent_files_list(engine.user_interfaces.first_mut(), &self.settings);
@@ -2549,7 +2549,7 @@ impl Editor {
     fn save_layout(&mut self) {
         let ui = self.engine.user_interfaces.first();
         let layout = ui[self.docking_manager].layout(ui);
-        self.settings.windows.layout = Some(layout);
+        self.settings.modify().windows.layout = Some(layout);
     }
 
     fn load_layout(&mut self) {
@@ -2778,12 +2778,14 @@ impl Editor {
                                         ],
                                     );
 
+                                    let settings = self.settings.modify();
+
                                     if size.width > 0 && size.height > 0 {
-                                        self.settings.windows.window_size.x = size.width as f32;
-                                        self.settings.windows.window_size.y = size.height as f32;
+                                        settings.windows.window_size.x = size.width as f32;
+                                        settings.windows.window_size.y = size.height as f32;
                                     }
 
-                                    self.settings.windows.window_maximized = window.is_maximized();
+                                    settings.windows.window_maximized = window.is_maximized();
                                 }
                             }
                             WindowEvent::Focused(focused) => {
@@ -2794,8 +2796,9 @@ impl Editor {
                             // Allow the window to go outside the screen bounds by a little. This
                             // happens when the window is maximized.
                             if new_position.x > -50 && new_position.y > -50 => {
-                                self.settings.windows.window_position.x = new_position.x as f32;
-                                self.settings.windows.window_position.y = new_position.y as f32;
+                                let settings = self.settings.modify();
+                                settings.windows.window_position.x = new_position.x as f32;
+                                settings.windows.window_position.y = new_position.y as f32;
                             }
                             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                                 set_ui_scaling(

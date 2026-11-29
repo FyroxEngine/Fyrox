@@ -714,7 +714,7 @@ impl WorldViewer {
             }
         } else if let Some(ToggleButtonMessage::Toggled(value)) = message.data() {
             if message.destination() == self.track_selection {
-                settings.selection.track_selection = *value;
+                settings.modify().selection.track_selection = *value;
                 if *value {
                     self.locate_selection(&data_provider.selection(), ui);
                 }
@@ -732,6 +732,7 @@ impl WorldViewer {
             && let Some(path) = data_provider.path()
         {
             settings
+                .modify()
                 .scene_settings
                 .entry(path.to_owned())
                 .or_default()
