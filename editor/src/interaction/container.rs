@@ -20,6 +20,7 @@
 
 use super::InteractionMode;
 use crate::scene::controller::SceneController;
+use crate::settings::Settings;
 use crate::{Message, fyrox::core::uuid::Uuid, message::MessageSender};
 use fyrox::engine::Engine;
 
@@ -73,18 +74,19 @@ impl InteractionModeContainer {
         mode: Option<Uuid>,
         controller: &dyn SceneController,
         engine: &mut Engine,
+        settings: &mut Settings,
     ) {
         if self.current != mode {
             // Deactivate current first.
             if let Some(interaction_mode) = self.current_mode_mut() {
-                interaction_mode.deactivate(controller, engine);
+                interaction_mode.deactivate(controller, engine, settings);
             }
 
             self.current = mode;
 
             // Activate new.
             if let Some(interaction_mode) = self.current_mode_mut() {
-                interaction_mode.activate(controller, engine);
+                interaction_mode.activate(controller, engine, settings);
             }
         }
     }

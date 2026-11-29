@@ -184,7 +184,7 @@ impl InteractionMode for SelectInteractionMode {
         _editor_selection: &Selection,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) {
     }
 

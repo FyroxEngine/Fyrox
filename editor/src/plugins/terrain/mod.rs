@@ -18,23 +18,63 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::game_scene::GameScene;
-use crate::plugin::EditorPlugin;
-use crate::plugins::terrain::interaction::TerrainInteractionMode;
-use crate::{Editor, Message};
-use fyrox::core::some_or_return;
-use fyrox::graph::SceneGraph;
-use fyrox::scene::terrain::Terrain;
+use crate::{
+    Editor, Message,
+    fyrox::{
+        core::dyntype::DynTypeConstructorContainer, core::some_or_return, graph::SceneGraph,
+        gui::inspector::editors::inspectable::InspectablePropertyEditorDefinition,
+        scene::terrain::Brush, scene::terrain::Terrain,
+    },
+    game_scene::GameScene,
+    plugin::EditorPlugin,
+    plugins::terrain::panel::{
+        make_brush_mode_enum_property_editor_definition,
+        make_brush_shape_enum_property_editor_definition,
+        make_brush_target_enum_property_editor_definition,
+    },
+    settings::Settings,
+};
+use interaction::TerrainInteractionMode;
+use settings::TerrainSettings;
 
 pub mod command;
 pub mod gizmo;
 pub mod interaction;
 pub mod panel;
+mod settings;
 
 #[derive(Default)]
 pub struct TerrainPlugin {}
 
 impl EditorPlugin for TerrainPlugin {
+    fn on_register(&mut self, dyn_type_constructors: &DynTypeConstructorContainer) {
+        dyn_type_constructors.add::<TerrainSettings, ()>("Terrain Settings");
+    }
+
+    fn on_settings_loaded(&mut self, settings: &mut Settings) {
+        settings
+            .modify()
+            .register_plugin_settings::<TerrainSettings>();
+    }
+
+    fn on_start(&mut self, editor: &mut Editor) {
+        editor
+            .property_editors
+            .insert(InspectablePropertyEditorDefinition::<TerrainSettings>::new());
+        editor
+            .property_editors
+            .insert(InspectablePropertyEditorDefinition::<Brush>::new());
+        editor
+            .property_editors
+            .insert(make_brush_mode_enum_property_editor_definition());
+        editor
+            .property_editors
+            .insert(make_brush_target_enum_property_editor_definition());
+        editor
+            .property_editors
+            .insert(make_brush_shape_enum_property_editor_definition());
+    }
+
     fn on_message(&mut self, message: &Message, editor: &mut Editor) {
         let entry = editor.scenes.current_scene_entry_mut();
         let game_scene = some_or_return!(entry.controller.downcast_mut::<GameScene>());
@@ -58,11 +98,13 @@ impl EditorPlugin for TerrainPlugin {
                     .of_type::<TerrainInteractionMode>()
                     .is_none()
                 {
+                    let settings = editor.settings.of_plugin::<TerrainSettings>();
                     entry.interaction_modes.add(TerrainInteractionMode::new(
                         game_scene,
                         &mut editor.engine,
                         editor.message_sender.clone(),
                         editor.scene_viewer.frame(),
+                        settings,
                     ));
                 }
             } else {

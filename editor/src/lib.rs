@@ -985,7 +985,7 @@ impl Editor {
                     &hot_key,
                     &mut *scene.controller,
                     engine,
-                    &self.settings,
+                    &mut self.settings,
                 );
             }
 
@@ -1098,7 +1098,7 @@ impl Editor {
                     &hot_key,
                     &mut *scene.controller,
                     engine,
-                    &self.settings,
+                    &mut self.settings,
                 );
             }
         }
@@ -1203,6 +1203,7 @@ impl Editor {
                     &current_scene_entry.selection,
                     game_scene,
                     engine,
+                    &mut self.settings,
                 );
             }
 
@@ -1982,7 +1983,7 @@ impl Editor {
             self.message_sender.clone(),
             &self.scene_viewer,
             &mut self.engine,
-            &self.settings,
+            &mut self.settings,
         );
         self.add_scene(entry);
     }
@@ -2388,7 +2389,7 @@ impl Editor {
                             self.message_sender.clone(),
                             &self.scene_viewer,
                             &mut self.engine,
-                            &self.settings,
+                            &mut self.settings,
                         );
                         self.add_scene(entry);
                     }
@@ -2397,9 +2398,11 @@ impl Editor {
                         needs_sync = true;
                     }
                     Message::SetInteractionMode(mode_kind) => {
-                        self.scenes
-                            .current_scene_entry_mut()
-                            .set_interaction_mode(&mut self.engine, Some(mode_kind));
+                        self.scenes.current_scene_entry_mut().set_interaction_mode(
+                            &mut self.engine,
+                            Some(mode_kind),
+                            &mut self.settings,
+                        );
                     }
                     Message::Exit { force } => self.exit(force, loop_controller),
                     Message::CloseScene(scene) => {
@@ -2540,7 +2543,7 @@ impl Editor {
                 &entry.selection,
                 &mut **controller,
                 &mut self.engine,
-                &self.settings,
+                &mut self.settings,
             );
         }
 

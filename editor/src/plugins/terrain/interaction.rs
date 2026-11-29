@@ -18,17 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::interaction::{InteractionMode, make_interaction_mode_button};
-use crate::plugins::terrain::command::{
-    ModifyTerrainHeightCommand, ModifyTerrainHolesCommand, ModifyTerrainLayerMaskCommand,
-};
-use crate::plugins::terrain::gizmo::BrushGizmo;
-use crate::plugins::terrain::panel::BrushPanel;
-use crate::scene::controller::SceneController;
 use crate::{
     fyrox::{
         core::{
-            algebra::{Matrix2, Vector2, Vector3},
+            algebra::{Vector2, Vector3},
             arrayvec::ArrayVec,
             log::Log,
             math::vector_to_quat,
@@ -51,18 +44,29 @@ use crate::{
             node::Node,
             terrain::{
                 Terrain, TerrainRayCastResult,
-                brushstroke::{Brush, BrushMode, BrushShape, BrushStroke, BrushTarget},
+                brushstroke::{BrushMode, BrushShape, BrushStroke, BrushTarget},
                 brushstroke::{BrushSender, BrushThreadMessage, UndoData},
             },
         },
     },
     game_scene::{GameScene, Selection, SelectionContainer},
+    interaction::{InteractionMode, make_interaction_mode_button},
     message::MessageSender,
+    scene::controller::SceneController,
     settings::Settings,
 };
 use std::{
     fmt::{Debug, Formatter},
     sync::mpsc::channel,
+};
+
+use super::{
+    command::{
+        ModifyTerrainHeightCommand, ModifyTerrainHolesCommand, ModifyTerrainLayerMaskCommand,
+    },
+    gizmo::BrushGizmo,
+    panel::BrushPanel,
+    settings::{TerrainSettings, TerrainSettingsExtension},
 };
 
 fn modify_clamp(x: &mut f32, delta: f32, min: f32, max: f32) {
@@ -101,7 +105,6 @@ pub struct TerrainInteractionMode {
     prev_brush_position: Option<Vector2<f32>>,
     brush_position: Vector3<f32>,
     brush_value: f32,
-    brush: Brush,
     brush_panel: BrushPanel,
     scene_viewer_frame: Handle<Image>,
 }
@@ -118,18 +121,12 @@ impl TerrainInteractionMode {
         engine: &mut Engine,
         message_sender: MessageSender,
         scene_viewer_frame: Handle<Image>,
+        terrain_settings: &TerrainSettings,
     ) -> Self {
-        let brush = Brush {
-            shape: BrushShape::Circle { radius: 1.0 },
-            mode: BrushMode::Raise { amount: 1.0 },
-            target: BrushTarget::HeightMap,
-            alpha: 1.0,
-            hardness: 1.0,
-            transform: Matrix2::identity(),
-        };
-
-        let brush_panel =
-            BrushPanel::new(&mut engine.user_interfaces.first_mut().build_ctx(), &brush);
+        let brush_panel = BrushPanel::new(
+            &mut engine.user_interfaces.first_mut().build_ctx(),
+            &terrain_settings.brush,
+        );
 
         Self {
             message_sender,
@@ -137,7 +134,6 @@ impl TerrainInteractionMode {
             brush_panel,
             brush_gizmo: BrushGizmo::new(game_scene, engine),
             interacting: false,
-            brush,
             brush_value: Default::default(),
             prev_brush_position: None,
             brush_position: Vector3::default(),
@@ -151,8 +147,9 @@ impl TerrainInteractionMode {
         self.brush_panel.destroy(ui);
     }
 
-    fn modify_brush_opacity(&mut self, direction: f32) {
-        modify_clamp(&mut self.brush.alpha, 0.01 * direction, 0.0, 1.0);
+    fn modify_brush_opacity(&mut self, direction: f32, settings: &mut Settings) {
+        let settings = settings.modify().of_plugin_mut::<TerrainSettings>();
+        modify_clamp(&mut settings.brush.alpha, 0.01 * direction, 0.0, 1.0);
     }
 
     fn start_background_thread(&mut self) {
@@ -176,8 +173,15 @@ impl TerrainInteractionMode {
     fn end_background_thread(&mut self) {
         self.brush_sender = None;
     }
-    fn start_stroke(&self, terrain: &mut Terrain, handle: Handle<Node>, shift: bool) {
-        let mut brush = self.brush.clone();
+    fn start_stroke(
+        &self,
+        terrain: &mut Terrain,
+        handle: Handle<Node>,
+        shift: bool,
+        settings: &Settings,
+    ) {
+        let settings = settings.of_plugin::<TerrainSettings>();
+        let mut brush = settings.brush.clone();
         // Ignore stroke with a non-existent layer index.
         if let BrushTarget::LayerMask { layer } = brush.target
             && layer >= terrain.layers().len()
@@ -203,27 +207,28 @@ impl TerrainInteractionMode {
             Log::err("Brush thread failure");
         }
     }
-    fn draw(&mut self, terrain: &mut Terrain) {
+    fn draw(&mut self, terrain: &mut Terrain, settings: &Settings) {
         let Some(position) = terrain.project(self.brush_position) else {
             return;
         };
-        let position = match self.brush.target {
+        let settings = settings.of_plugin::<TerrainSettings>();
+        let position = match settings.brush.target {
             BrushTarget::HeightMap => terrain.local_to_height_pixel(position),
             BrushTarget::LayerMask { .. } => terrain.local_to_mask_pixel(position),
             BrushTarget::HoleMask => terrain.local_to_hole_pixel(position),
         };
-        let scale = match self.brush.target {
+        let scale = match settings.brush.target {
             BrushTarget::HeightMap => terrain.height_grid_scale(),
             BrushTarget::LayerMask { .. } => terrain.mask_grid_scale(),
             BrushTarget::HoleMask => terrain.hole_grid_scale(),
         };
         if let Some(sender) = &self.brush_sender {
             if let Some(start) = self.prev_brush_position.take() {
-                self.brush.smear(start, position, scale, |p, a| {
+                settings.brush.smear(start, position, scale, |p, a| {
                     sender.draw_pixel(p, a, self.brush_value)
                 });
             } else {
-                self.brush.stamp(position, scale, |p, a| {
+                settings.brush.stamp(position, scale, |p, a| {
                     sender.draw_pixel(p, a, self.brush_value)
                 });
             }
@@ -240,11 +245,13 @@ impl InteractionMode for TerrainInteractionMode {
         engine: &mut Engine,
         mouse_pos: Vector2<f32>,
         frame_size: Vector2<f32>,
-        _settings: &Settings,
+        settings: &Settings,
     ) {
         let Some(game_scene) = controller.downcast_mut::<GameScene>() else {
             return;
         };
+
+        let terrain_settings = settings.of_plugin::<TerrainSettings>();
 
         if let Some(selection) = editor_selection.as_graph()
             && selection.is_single_selection()
@@ -259,17 +266,19 @@ impl InteractionMode for TerrainInteractionMode {
             let ray = graph[game_scene.camera_controller.camera].make_ray(mouse_pos, frame_size);
             if let Some(terrain) = graph[handle].cast_mut::<Terrain>() {
                 // Pick height value at the point of interaction.
-                if let BrushMode::Flatten = &mut self.brush.mode {
+                if let BrushMode::Flatten = &terrain_settings.brush.mode {
                     let mut intersections = ArrayVec::<TerrainRayCastResult, 128>::new();
                     terrain.raycast(ray, &mut intersections, true);
 
                     let first = intersections.first();
-                    if let (Some(closest), BrushTarget::HeightMap) = (first, self.brush.target) {
+                    if let (Some(closest), BrushTarget::HeightMap) =
+                        (first, terrain_settings.brush.target)
+                    {
                         self.brush_value = closest.height;
                     } else if let Some(closest) = first {
                         let p = terrain.project(closest.position);
                         self.brush_value = if let Some(position) = p {
-                            terrain.interpolate_value(position, self.brush.target)
+                            terrain.interpolate_value(position, terrain_settings.brush.target)
                         } else {
                             0.0
                         };
@@ -277,13 +286,15 @@ impl InteractionMode for TerrainInteractionMode {
                         self.brush_value = 0.0;
                     }
                 }
-                if self.brush.target == BrushTarget::HoleMask && !terrain.holes_enabled() {
+                if terrain_settings.brush.target == BrushTarget::HoleMask
+                    && !terrain.holes_enabled()
+                {
                     Log::err("Invalid brush stroke. Holes are not enabled on terrain.");
                     return;
                 }
-                self.start_stroke(terrain, handle, shift);
+                self.start_stroke(terrain, handle, shift, settings);
                 self.prev_brush_position = None;
-                self.draw(terrain);
+                self.draw(terrain, settings);
                 self.interacting = true;
             }
         }
@@ -314,7 +325,7 @@ impl InteractionMode for TerrainInteractionMode {
         controller: &mut dyn SceneController,
         engine: &mut Engine,
         frame_size: Vector2<f32>,
-        _settings: &Settings,
+        settings: &Settings,
     ) {
         let Some(game_scene) = controller.downcast_mut::<GameScene>() else {
             return;
@@ -340,10 +351,10 @@ impl InteractionMode for TerrainInteractionMode {
                     gizmo_visible = true;
 
                     if self.interacting {
-                        self.draw(terrain);
+                        self.draw(terrain, settings);
                     }
 
-                    let scale = match self.brush.shape {
+                    let scale = match settings.of_plugin::<TerrainSettings>().brush.shape {
                         BrushShape::Circle { radius } => {
                             Vector3::new(radius * 2.0, radius * 2.0, 1.0)
                         }
@@ -364,7 +375,12 @@ impl InteractionMode for TerrainInteractionMode {
         }
     }
 
-    fn activate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn activate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        settings: &mut Settings,
+    ) {
         let Some(game_scene) = controller.downcast_ref::<GameScene>() else {
             return;
         };
@@ -374,8 +390,10 @@ impl InteractionMode for TerrainInteractionMode {
         self.brush_gizmo
             .set_visible(&mut engine.scenes[game_scene.scene].graph, true);
 
-        self.brush_panel
-            .sync_to_model(engine.user_interfaces.first_mut(), &self.brush);
+        self.brush_panel.sync_to_model(
+            engine.user_interfaces.first_mut(),
+            &settings.of_plugin::<TerrainSettings>().brush,
+        );
 
         engine.user_interfaces.first_mut().send(
             self.brush_panel.window,
@@ -392,7 +410,12 @@ impl InteractionMode for TerrainInteractionMode {
         );
     }
 
-    fn deactivate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn deactivate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        _settings: &mut Settings,
+    ) {
         let Some(game_scene) = controller.downcast_ref::<GameScene>() else {
             return;
         };
@@ -414,11 +437,12 @@ impl InteractionMode for TerrainInteractionMode {
         editor_selection: &Selection,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
+        settings: &mut Settings,
     ) {
         if let Some(selection) = editor_selection.as_graph()
             && selection.is_single_selection()
         {
-            self.brush_panel.handle_ui_message(message, &mut self.brush);
+            self.brush_panel.handle_ui_message(message, settings);
         }
     }
 
@@ -434,59 +458,65 @@ impl InteractionMode for TerrainInteractionMode {
         hotkey: &HotKey,
         _controller: &mut dyn SceneController,
         engine: &mut Engine,
-        settings: &Settings,
+        settings: &mut Settings,
     ) -> bool {
         let mut processed = false;
 
         let key_bindings = &settings.key_bindings.terrain_key_bindings;
         if hotkey == &key_bindings.draw_on_mask_mode {
-            self.brush.target = BrushTarget::LayerMask { layer: 0 };
+            settings.set_terrain_setting(|s| s.brush.target = BrushTarget::LayerMask { layer: 0 });
             processed = true;
         } else if hotkey == &key_bindings.modify_height_map_mode {
-            self.brush.target = BrushTarget::HeightMap;
+            settings.set_terrain_setting(|s| s.brush.target = BrushTarget::HeightMap);
             processed = true;
         } else if hotkey == &key_bindings.flatten_slopes_mode {
-            self.brush.mode = BrushMode::Flatten;
+            settings.set_terrain_setting(|s| s.brush.mode = BrushMode::Flatten);
             processed = true;
         } else if hotkey == &key_bindings.increase_brush_size {
-            match &mut self.brush.shape {
+            settings.set_terrain_setting(|s| match &mut s.brush.shape {
                 BrushShape::Circle { radius } => modify_clamp(radius, 0.05, 0.0, f32::MAX),
                 BrushShape::Rectangle { width, length } => {
                     modify_clamp(width, 0.05, 0.0, f32::MAX);
                     modify_clamp(length, 0.05, 0.0, f32::MAX);
                 }
-            }
+            });
             processed = true;
         } else if hotkey == &key_bindings.decrease_brush_size {
-            match &mut self.brush.shape {
+            settings.set_terrain_setting(|s| match &mut s.brush.shape {
                 BrushShape::Circle { radius } => modify_clamp(radius, -0.05, 0.0, f32::MAX),
                 BrushShape::Rectangle { width, length } => {
                     modify_clamp(width, -0.05, 0.0, f32::MAX);
                     modify_clamp(length, -0.05, 0.0, f32::MAX);
                 }
-            }
+            });
             processed = true;
         } else if hotkey == &key_bindings.decrease_brush_opacity {
-            self.modify_brush_opacity(-1.0);
+            self.modify_brush_opacity(-1.0, settings);
             processed = true;
         } else if hotkey == &key_bindings.increase_brush_opacity {
-            self.modify_brush_opacity(1.0);
+            self.modify_brush_opacity(1.0, settings);
             processed = true;
         } else if hotkey == &key_bindings.prev_layer {
-            if let BrushTarget::LayerMask { layer, .. } = &mut self.brush.target {
-                *layer = layer.saturating_sub(1);
-            }
+            settings.set_terrain_setting(|s| {
+                if let BrushTarget::LayerMask { layer, .. } = &mut s.brush.target {
+                    *layer = layer.saturating_sub(1);
+                }
+            });
             processed = true;
         } else if hotkey == &key_bindings.next_layer {
-            if let BrushTarget::LayerMask { layer, .. } = &mut self.brush.target {
-                *layer = layer.saturating_add(1);
-            }
+            settings.set_terrain_setting(|s| {
+                if let BrushTarget::LayerMask { layer, .. } = &mut s.brush.target {
+                    *layer = layer.saturating_add(1);
+                }
+            });
             processed = true;
         }
 
         if processed {
-            self.brush_panel
-                .sync_to_model(engine.user_interfaces.first_mut(), &self.brush);
+            self.brush_panel.sync_to_model(
+                engine.user_interfaces.first_mut(),
+                &settings.of_plugin::<TerrainSettings>().brush,
+            );
         }
 
         processed

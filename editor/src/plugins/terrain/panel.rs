@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::plugins::terrain::settings::TerrainSettings;
+use crate::settings::Settings;
 use fyrox::core::log::{Log, MessageKind};
 use fyrox::core::pool::Handle;
 use fyrox::gui::inspector::editors::PropertyEditorDefinitionContainer;
@@ -39,7 +41,8 @@ pub struct BrushPanel {
     pub inspector: Handle<Inspector>,
 }
 
-fn make_brush_mode_enum_property_editor_definition() -> EnumPropertyEditorDefinition<BrushMode> {
+pub fn make_brush_mode_enum_property_editor_definition() -> EnumPropertyEditorDefinition<BrushMode>
+{
     EnumPropertyEditorDefinition {
         variant_generator: |i| match i {
             0 => BrushMode::Raise { amount: 0.1 },
@@ -65,8 +68,8 @@ fn make_brush_mode_enum_property_editor_definition() -> EnumPropertyEditorDefini
     }
 }
 
-fn make_brush_target_enum_property_editor_definition() -> EnumPropertyEditorDefinition<BrushTarget>
-{
+pub fn make_brush_target_enum_property_editor_definition()
+-> EnumPropertyEditorDefinition<BrushTarget> {
     EnumPropertyEditorDefinition {
         variant_generator: |i| match i {
             0 => BrushTarget::HeightMap,
@@ -89,7 +92,8 @@ fn make_brush_target_enum_property_editor_definition() -> EnumPropertyEditorDefi
     }
 }
 
-fn make_brush_shape_enum_property_editor_definition() -> EnumPropertyEditorDefinition<BrushShape> {
+pub fn make_brush_shape_enum_property_editor_definition() -> EnumPropertyEditorDefinition<BrushShape>
+{
     EnumPropertyEditorDefinition {
         variant_generator: |i| match i {
             0 => BrushShape::Circle { radius: 0.5 },
@@ -164,10 +168,12 @@ impl BrushPanel {
         }
     }
 
-    pub fn handle_ui_message(&self, message: &UiMessage, brush: &mut Brush) -> Option<()> {
+    pub fn handle_ui_message(&self, message: &UiMessage, settings: &mut Settings) -> Option<()> {
         if let Some(InspectorMessage::PropertyChanged(msg)) =
             message.data_from::<InspectorMessage>(self.inspector)
         {
+            let brush = &mut settings.modify().of_plugin_mut::<TerrainSettings>().brush;
+
             PropertyAction::from_field_action(&msg.action).apply(
                 &msg.path(),
                 brush,

@@ -477,7 +477,7 @@ impl InteractionMode for MoveInteractionMode {
         editor_selection: &Selection,
         controller: &mut dyn SceneController,
         engine: &mut Engine,
-        settings: &Settings,
+        settings: &mut Settings,
     ) {
         let game_scene = some_or_return!(controller.downcast_mut::<GameScene>());
         self.move_gizmo.sync_with_selection(
@@ -488,7 +488,12 @@ impl InteractionMode for MoveInteractionMode {
         );
     }
 
-    fn deactivate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn deactivate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        _settings: &mut Settings,
+    ) {
         let Some(game_scene) = controller.downcast_ref::<GameScene>() else {
             return;
         };

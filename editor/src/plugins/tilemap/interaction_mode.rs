@@ -789,7 +789,7 @@ impl InteractionMode for TileMapInteractionMode {
         _editor_selection: &Selection,
         controller: &mut dyn SceneController,
         engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) {
         let Some(game_scene) = controller.downcast_mut::<GameScene>() else {
             return;
@@ -844,7 +844,7 @@ impl InteractionMode for TileMapInteractionMode {
         hotkey: &HotKey,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) -> bool {
         if let HotKey::Some { code, .. } = hotkey {
             match *code {
@@ -884,7 +884,7 @@ impl InteractionMode for TileMapInteractionMode {
         hotkey: &HotKey,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) -> bool {
         if let HotKey::Some { code, .. } = hotkey {
             match *code {

@@ -141,7 +141,11 @@ impl EditorSceneEntry {
             command_stack: CommandStack::new(false, settings.general.max_history_entries),
         };
 
-        entry.set_interaction_mode(engine, Some(MoveInteractionMode::type_info().type_uuid));
+        entry.set_interaction_mode(
+            engine,
+            Some(MoveInteractionMode::type_info().type_uuid),
+            settings,
+        );
 
         entry
     }
@@ -152,7 +156,7 @@ impl EditorSceneEntry {
         message_sender: MessageSender,
         scene_viewer: &SceneViewer,
         engine: &mut Engine,
-        settings: &Settings,
+        settings: &mut Settings,
     ) -> Self {
         let mut interaction_modes = InteractionModeContainer::default();
         interaction_modes.add(UiSelectInteractionMode::new(
@@ -176,14 +180,23 @@ impl EditorSceneEntry {
             command_stack: CommandStack::new(false, settings.general.max_history_entries),
         };
 
-        entry.set_interaction_mode(engine, Some(UiSelectInteractionMode::type_info().type_uuid));
+        entry.set_interaction_mode(
+            engine,
+            Some(UiSelectInteractionMode::type_info().type_uuid),
+            settings,
+        );
 
         entry
     }
 
-    pub fn set_interaction_mode(&mut self, engine: &mut Engine, mode: Option<Uuid>) {
+    pub fn set_interaction_mode(
+        &mut self,
+        engine: &mut Engine,
+        mode: Option<Uuid>,
+        settings: &mut Settings,
+    ) {
         self.interaction_modes
-            .set_current(mode, &*self.controller, engine)
+            .set_current(mode, &*self.controller, engine, settings)
     }
 
     pub fn default_file_info(&self) -> (PathBuf, FileType) {

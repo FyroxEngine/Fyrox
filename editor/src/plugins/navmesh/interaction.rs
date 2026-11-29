@@ -372,7 +372,7 @@ impl InteractionMode for NavmeshInteractionMode {
         editor_selection: &Selection,
         controller: &mut dyn SceneController,
         engine: &mut Engine,
-        settings: &Settings,
+        settings: &mut Settings,
     ) {
         let Some(game_scene) = controller.downcast_mut::<GameScene>() else {
             return;
@@ -457,7 +457,12 @@ impl InteractionMode for NavmeshInteractionMode {
         }
     }
 
-    fn deactivate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn deactivate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        _settings: &mut Settings,
+    ) {
         let Some(game_scene) = controller.downcast_ref::<GameScene>() else {
             return;
         };

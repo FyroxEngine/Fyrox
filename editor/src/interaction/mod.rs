@@ -109,7 +109,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         #[allow(unused_variables)] editor_selection: &Selection,
         #[allow(unused_variables)] controller: &mut dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
-        #[allow(unused_variables)] settings: &Settings,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) {
     }
 
@@ -117,6 +117,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         &mut self,
         #[allow(unused_variables)] controller: &dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) {
     }
 
@@ -124,6 +125,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         &mut self,
         #[allow(unused_variables)] controller: &dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) {
     }
 
@@ -156,6 +158,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         #[allow(unused_variables)] editor_selection: &Selection,
         #[allow(unused_variables)] controller: &mut dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) {
     }
 
@@ -166,7 +169,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         #[allow(unused_variables)] hotkey: &HotKey,
         #[allow(unused_variables)] controller: &mut dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
-        #[allow(unused_variables)] settings: &Settings,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) -> bool {
         false
     }
@@ -176,7 +179,7 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         #[allow(unused_variables)] hotkey: &HotKey,
         #[allow(unused_variables)] controller: &mut dyn SceneController,
         #[allow(unused_variables)] engine: &mut Engine,
-        #[allow(unused_variables)] settings: &Settings,
+        #[allow(unused_variables)] settings: &mut Settings,
     ) -> bool {
         false
     }
