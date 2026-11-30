@@ -29,20 +29,6 @@ use crate::fyrox::{
 use fyrox::gui::message::KeyboardModifiers;
 
 #[derive(Visit, PartialEq, Clone, Debug, Reflect)]
-#[reflect(type_uuid = "fbcdc91c-ba63-4d24-b604-c8ffd58834bf")]
-pub struct TerrainKeyBindings {
-    pub modify_height_map_mode: HotKey,
-    pub draw_on_mask_mode: HotKey,
-    pub flatten_slopes_mode: HotKey,
-    pub increase_brush_size: HotKey,
-    pub decrease_brush_size: HotKey,
-    pub increase_brush_opacity: HotKey,
-    pub decrease_brush_opacity: HotKey,
-    pub prev_layer: HotKey,
-    pub next_layer: HotKey,
-}
-
-#[derive(Visit, PartialEq, Clone, Debug, Reflect)]
 #[reflect(type_uuid = "82d67946-8b7b-41f0-9520-5d4a927aa68f")]
 pub struct KeyBindings {
     pub move_forward: KeyBinding,
@@ -69,7 +55,6 @@ pub struct KeyBindings {
     pub close_scene: HotKey,
     pub remove_selection: HotKey,
     pub focus: HotKey,
-    pub terrain_key_bindings: TerrainKeyBindings,
     pub run_game: HotKey,
 }
 
@@ -115,17 +100,6 @@ impl Default for KeyBindings {
             close_scene: HotKey::ctrl_key(KeyCode::KeyQ),
             remove_selection: HotKey::from_key_code(KeyCode::Delete),
             focus: HotKey::from_key_code(KeyCode::KeyF),
-            terrain_key_bindings: TerrainKeyBindings {
-                modify_height_map_mode: HotKey::from_key_code(KeyCode::F1),
-                draw_on_mask_mode: HotKey::from_key_code(KeyCode::F2),
-                flatten_slopes_mode: HotKey::from_key_code(KeyCode::F3),
-                increase_brush_size: HotKey::from_key_code(KeyCode::BracketRight),
-                decrease_brush_size: HotKey::from_key_code(KeyCode::BracketLeft),
-                increase_brush_opacity: HotKey::from_key_code(KeyCode::Period),
-                decrease_brush_opacity: HotKey::from_key_code(KeyCode::Comma),
-                prev_layer: HotKey::from_key_code(KeyCode::Semicolon),
-                next_layer: HotKey::from_key_code(KeyCode::Quote),
-            },
             run_game: HotKey::from_key_code(KeyCode::F5),
         }
     }

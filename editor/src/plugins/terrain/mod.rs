@@ -28,15 +28,15 @@ use crate::{
     },
     game_scene::GameScene,
     plugin::EditorPlugin,
-    plugins::terrain::panel::{
-        make_brush_mode_enum_property_editor_definition,
-        make_brush_shape_enum_property_editor_definition,
-        make_brush_target_enum_property_editor_definition,
-    },
     settings::Settings,
 };
 use interaction::TerrainInteractionMode;
-use settings::TerrainSettings;
+use panel::{
+    make_brush_mode_enum_property_editor_definition,
+    make_brush_shape_enum_property_editor_definition,
+    make_brush_target_enum_property_editor_definition,
+};
+use settings::{TerrainKeyBindings, TerrainSettings};
 
 pub mod command;
 pub mod gizmo;
@@ -59,21 +59,13 @@ impl EditorPlugin for TerrainPlugin {
     }
 
     fn on_start(&mut self, editor: &mut Editor) {
-        editor
-            .property_editors
-            .insert(InspectablePropertyEditorDefinition::<TerrainSettings>::new());
-        editor
-            .property_editors
-            .insert(InspectablePropertyEditorDefinition::<Brush>::new());
-        editor
-            .property_editors
-            .insert(make_brush_mode_enum_property_editor_definition());
-        editor
-            .property_editors
-            .insert(make_brush_target_enum_property_editor_definition());
-        editor
-            .property_editors
-            .insert(make_brush_shape_enum_property_editor_definition());
+        let container = &editor.property_editors;
+        container.insert(InspectablePropertyEditorDefinition::<TerrainSettings>::new());
+        container.insert(InspectablePropertyEditorDefinition::<Brush>::new());
+        container.insert(make_brush_mode_enum_property_editor_definition());
+        container.insert(make_brush_target_enum_property_editor_definition());
+        container.insert(make_brush_shape_enum_property_editor_definition());
+        container.insert(InspectablePropertyEditorDefinition::<TerrainKeyBindings>::new());
     }
 
     fn on_message(&mut self, message: &Message, editor: &mut Editor) {

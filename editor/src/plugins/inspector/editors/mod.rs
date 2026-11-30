@@ -186,7 +186,7 @@ use crate::{
         debugging::DebuggingSettings,
         general::{EditorStyle, GeneralSettings, ScriptEditor},
         graphics::GraphicsSettings,
-        keys::{KeyBindings, TerrainKeyBindings},
+        keys::KeyBindings,
         model::ModelSettings,
         move_mode::MoveInteractionModeSettings,
         rotate_mode::RotateInteractionModeSettings,
@@ -682,7 +682,6 @@ pub fn make_property_editors_container(
     >::new());
     container.insert(InspectablePropertyEditorDefinition::<ModelSettings>::new());
     container.insert(InspectablePropertyEditorDefinition::<KeyBindings>::new());
-    container.insert(InspectablePropertyEditorDefinition::<TerrainKeyBindings>::new());
     container.insert(InspectablePropertyEditorDefinition::<BuildSettings>::new());
     container.insert(InspectablePropertyEditorDefinition::<BloomSettings>::new());
     container.insert(VecCollectionPropertyEditorDefinition::<EnvironmentVariable>::new());

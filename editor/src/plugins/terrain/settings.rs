@@ -25,11 +25,26 @@ use fyrox::{
     scene::terrain::Brush,
 };
 
+#[derive(Visit, PartialEq, Clone, Debug, Reflect)]
+#[reflect(type_uuid = "fbcdc91c-ba63-4d24-b604-c8ffd58834bf")]
+pub struct TerrainKeyBindings {
+    pub modify_height_map_mode: HotKey,
+    pub draw_on_mask_mode: HotKey,
+    pub flatten_slopes_mode: HotKey,
+    pub increase_brush_size: HotKey,
+    pub decrease_brush_size: HotKey,
+    pub increase_brush_opacity: HotKey,
+    pub decrease_brush_opacity: HotKey,
+    pub prev_layer: HotKey,
+    pub next_layer: HotKey,
+}
+
 #[derive(Visit, Reflect, PartialEq, Clone, Debug)]
 #[reflect(type_uuid = "84b05c03-a0f2-4713-b42c-95f009699c6a")]
 pub struct TerrainSettings {
     pub brush: Brush,
     pub enable_hotkey: HotKey,
+    pub key_bindings: TerrainKeyBindings,
 }
 
 impl Default for TerrainSettings {
@@ -37,6 +52,17 @@ impl Default for TerrainSettings {
         Self {
             brush: Default::default(),
             enable_hotkey: HotKey::from_key_code(KeyCode::Digit6),
+            key_bindings: TerrainKeyBindings {
+                modify_height_map_mode: HotKey::from_key_code(KeyCode::F1),
+                draw_on_mask_mode: HotKey::from_key_code(KeyCode::F2),
+                flatten_slopes_mode: HotKey::from_key_code(KeyCode::F3),
+                increase_brush_size: HotKey::from_key_code(KeyCode::BracketRight),
+                decrease_brush_size: HotKey::from_key_code(KeyCode::BracketLeft),
+                increase_brush_opacity: HotKey::from_key_code(KeyCode::Period),
+                decrease_brush_opacity: HotKey::from_key_code(KeyCode::Comma),
+                prev_layer: HotKey::from_key_code(KeyCode::Semicolon),
+                next_layer: HotKey::from_key_code(KeyCode::Quote),
+            },
         }
     }
 }

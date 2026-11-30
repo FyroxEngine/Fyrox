@@ -996,15 +996,15 @@ impl Editor {
             let engine = &mut self.engine;
             let scene = self.scenes.current_scene_entry_mut();
 
-            if !processed {
-                if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
-                    processed |= current_interaction_mode.on_hot_key_pressed(
-                        &hot_key,
-                        &mut *scene.controller,
-                        engine,
-                        &mut self.settings,
-                    );
-                }
+            if !processed
+                && let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut()
+            {
+                processed |= current_interaction_mode.on_hot_key_pressed(
+                    &hot_key,
+                    &mut *scene.controller,
+                    engine,
+                    &mut self.settings,
+                );
             }
 
             if !processed {

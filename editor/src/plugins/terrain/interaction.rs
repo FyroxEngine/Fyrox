@@ -462,7 +462,7 @@ impl InteractionMode for TerrainInteractionMode {
     ) -> bool {
         let mut processed = false;
 
-        let key_bindings = &settings.key_bindings.terrain_key_bindings;
+        let key_bindings = &settings.of_plugin::<TerrainSettings>().key_bindings;
         if hotkey == &key_bindings.draw_on_mask_mode {
             settings.set_terrain_setting(|s| s.brush.target = BrushTarget::LayerMask { layer: 0 });
             processed = true;
