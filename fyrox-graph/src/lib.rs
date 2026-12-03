@@ -325,9 +325,13 @@ where
 
         if let Some(inheritable) = entity.as_inheritable_variable_mut() {
             // In case of inheritable variable we must take inner value and do not mark variables as modified.
-            if !inheritable.is_modified() {
+            let is_modified = inheritable.is_modified();
+            let inner = inheritable.inner_value_mut();
+            // Leave manually edited handles intact.
+            let is_modified_handle = inner.as_handle().is_some() && is_modified;
+            if !is_modified_handle {
                 self.remap_inheritable_handles_internal(
-                    inheritable.inner_value_mut(),
+                    inner,
                     node_name,
                     // Raise mapping flag, any handle in inner value will be mapped. The flag is propagated
                     // to unlimited depth.
