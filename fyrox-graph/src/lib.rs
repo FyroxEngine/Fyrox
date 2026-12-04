@@ -218,8 +218,6 @@ where
             return;
         }
 
-        let mut mapped = false;
-
         if let Some(handle) = entity.downcast_mut::<Handle<N>>() {
             if handle.is_some() && !self.try_map(handle) {
                 Log::warn(format!(
@@ -227,10 +225,6 @@ where
                     *handle, node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -250,21 +244,12 @@ where
                     node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
         if let Some(inheritable) = entity.as_inheritable_variable_mut() {
             // In case of inheritable variable we must take inner value and do not mark variables as modified.
             self.remap_handles_any(inheritable.inner_value_mut(), node_name, ignored_types);
-
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -276,10 +261,6 @@ where
                     self.remap_handles_any(item, node_name, ignored_types);
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -289,10 +270,6 @@ where
                     self.remap_handles_any(item, node_name, ignored_types);
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -321,8 +298,6 @@ where
             return;
         }
 
-        let mut mapped = false;
-
         if let Some(inheritable) = entity.as_inheritable_variable_mut() {
             // In case of inheritable variable we must take inner value and do not mark variables as modified.
             let is_modified = inheritable.is_modified();
@@ -339,10 +314,6 @@ where
                     ignored_types,
                 );
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -353,10 +324,6 @@ where
                     *handle, node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -377,10 +344,6 @@ where
                     node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -399,10 +362,6 @@ where
                     );
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -419,10 +378,6 @@ where
                     );
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
