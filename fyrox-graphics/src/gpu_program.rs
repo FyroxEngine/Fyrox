@@ -44,6 +44,7 @@ define_shared_wrapper!(GpuProgram<dyn GpuProgramTrait>);
 
 /// A shader can be either a fragment shader that produces pixels or
 /// a vertex shader that controls where triangles are drawn on the screen.
+#[derive(Copy, Clone, Debug, Hash, PartialEq, Eq)]
 pub enum ShaderKind {
     /// A vertex shader takes vertices in world coordinates and mathematically
     /// transforms them into screen coordinates for rendering. The vertex shader

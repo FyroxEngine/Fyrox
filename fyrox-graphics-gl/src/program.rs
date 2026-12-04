@@ -290,6 +290,14 @@ impl GlShader {
             line_offset -= count_lines(&merged_source) - initial_lines_count;
 
             let shader = server.gl.create_shader(kind.into_gl())?;
+            #[cfg(not(target_arch = "wasm32"))]
+            if server.gl.supports_debug() && server.named_objects.get() {
+                server.gl.object_label(
+                    glow::SHADER,
+                    shader.0.get(),
+                    Some(&format!("[Shader] {name}")),
+                );
+            }
             server.gl.shader_source(shader, &merged_source);
             server.gl.compile_shader(shader);
 
@@ -502,6 +510,14 @@ impl GlProgram {
     ) -> Result<GlProgram, FrameworkError> {
         unsafe {
             let program = server.gl.create_program()?;
+            #[cfg(not(target_arch = "wasm32"))]
+            if server.gl.supports_debug() && server.named_objects.get() {
+                server.gl.object_label(
+                    glow::PROGRAM,
+                    program.0.get(),
+                    Some(&format!("[Program] {name}")),
+                );
+            }
             server.gl.attach_shader(program, vertex_shader.id);
             server.gl.attach_shader(program, fragment_shader.id);
             server.gl.link_program(program);
