@@ -426,8 +426,13 @@ pub static BOLD_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
             FontResource::new_ok(
                 uuid!("f5b02124-9601-452a-9368-3fa2a9703ecd"),
                 ResourceKind::External,
-                Font::from_memory(data.to_vec(), 1024, FontStyles::default(), Vec::default())
-                    .unwrap(),
+                Font::from_memory(
+                    data.to_vec(),
+                    Font::DEFAULT_PAGE_SIZE,
+                    FontStyles::default(),
+                    Vec::default(),
+                )
+                .unwrap(),
             )
         },
     )
@@ -447,7 +452,13 @@ pub static BUILT_IN_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
             FontResource::new_ok(
                 uuid!("1cd79487-6c76-4370-91c2-e6e1e728950a"),
                 ResourceKind::External,
-                Font::from_memory(data.to_vec(), 1024, styles, Vec::default()).unwrap(),
+                Font::from_memory(
+                    data.to_vec(),
+                    Font::DEFAULT_PAGE_SIZE,
+                    styles,
+                    Vec::default(),
+                )
+                .unwrap(),
             )
         },
     )
@@ -467,7 +478,13 @@ pub static BUILT_IN_BOLD: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
             FontResource::new_ok(
                 uuid!("8a471243-2466-4241-a4cb-c341ce8e844a"),
                 ResourceKind::External,
-                Font::from_memory(data.to_vec(), 1024, styles, Vec::default()).unwrap(),
+                Font::from_memory(
+                    data.to_vec(),
+                    Font::DEFAULT_PAGE_SIZE,
+                    styles,
+                    Vec::default(),
+                )
+                .unwrap(),
             )
         },
     )
@@ -487,7 +504,13 @@ pub static BUILT_IN_FONT: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
             FontResource::new_ok(
                 uuid!("77260e8e-f6fa-429c-8009-13dda2673925"),
                 ResourceKind::External,
-                Font::from_memory(data.to_vec(), 1024, styles, Vec::default()).unwrap(),
+                Font::from_memory(
+                    data.to_vec(),
+                    Font::DEFAULT_PAGE_SIZE,
+                    styles,
+                    Vec::default(),
+                )
+                .unwrap(),
             )
         },
     )
@@ -573,6 +596,8 @@ pub struct FontStyles {
 }
 
 impl Font {
+    pub const DEFAULT_PAGE_SIZE: usize = 512;
+
     /// The name of the font, if available.
     pub fn name(&self) -> Option<&str> {
         self.inner.as_ref().and_then(|f| f.name())
@@ -722,7 +747,7 @@ impl FontBuilder {
     /// Creates a default FontBuilder.
     pub fn new() -> Self {
         Self {
-            page_size: 1024,
+            page_size: Font::DEFAULT_PAGE_SIZE,
             bold: None,
             italic: None,
             bold_italic: None,
