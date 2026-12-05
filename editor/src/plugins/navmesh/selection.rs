@@ -18,18 +18,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::scene::controller::SceneController;
 use crate::{
     command::{Command, SetPropertyCommand},
     fyrox::{
         core::{math::TriangleEdge, pool::Handle, reflect::Reflect, some_or_return},
         engine::Engine,
-        graph::SceneGraph,
+        graph::{NodeWrapper, SceneGraph},
         gui::inspector::PropertyChanged,
         scene::{SceneContainer, node::Node},
     },
     game_scene::{EntityInfo, GameScene, SelectionContainer, commands::GameSceneContext},
     message::MessageSender,
+    scene::controller::SceneController,
 };
 use std::{
     cell::{Cell, Ref, RefCell},
@@ -66,7 +66,7 @@ impl SelectionContainer for NavmeshSelection {
         let node = scene.graph.try_get_node(self.navmesh_node).unwrap();
         (callback)(EntityInfo {
             selection_entity: &self.navmesh_node,
-            entity: node,
+            entity: node.inner_ref(),
             has_inheritance_parent: node.has_inheritance_parent(),
             read_only: false,
         });
