@@ -18,35 +18,33 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::fyrox::{
-    core::{
-        algebra::{Matrix4, UnitQuaternion, Vector2, Vector3},
-        color::Color,
-        pool::Handle,
-    },
-    engine::Engine,
-    material::{Material, MaterialResource},
-    resource::texture::{TextureResource, TextureResourceExtension},
-    scene::{
-        Scene,
-        base::BaseBuilder,
-        camera::CameraBuilder,
-        graph::Graph,
-        light::{BaseLightBuilder, directional::DirectionalLightBuilder},
-        mesh::{
-            MeshBuilder,
-            surface::{SurfaceBuilder, SurfaceData, SurfaceResource},
+use crate::{
+    fyrox::{
+        core::{
+            algebra::{Matrix4, UnitQuaternion, Vector2, Vector3},
+            color::Color,
+            pool::Handle,
         },
-        pivot::PivotBuilder,
-        transform::TransformBuilder,
+        engine::Engine,
+        material::{Material, MaterialResource},
+        resource::texture::{TextureResource, TextureResourceExtension},
+        scene::{
+            EnvironmentLightingSource, Scene, SceneContainer,
+            base::BaseBuilder,
+            camera::{Camera, CameraBuilder},
+            graph::Graph,
+            light::{BaseLightBuilder, directional::DirectionalLightBuilder},
+            mesh::{
+                Mesh, MeshBuilder,
+                surface::{SurfaceBuilder, SurfaceData, SurfaceResource},
+            },
+            node::NodeTrait,
+            pivot::{Pivot, PivotBuilder},
+            transform::TransformBuilder,
+        },
     },
+    game_scene::{GameScene, camera::CameraController},
 };
-use crate::game_scene::GameScene;
-use crate::game_scene::camera::CameraController;
-use fyrox::scene::camera::Camera;
-use fyrox::scene::mesh::Mesh;
-use fyrox::scene::pivot::Pivot;
-use fyrox::scene::{EnvironmentLightingSource, SceneContainer};
 
 pub struct CameraRotation {
     pub yaw: f32,
@@ -287,11 +285,8 @@ impl SceneGizmo {
         let mut min_toi = f32::MAX;
         for (node, _) in self.parts() {
             let node_ref = &graph[node];
-            if let Some(result) = ray.aabb_intersection(
-                &node_ref
-                    .local_bounding_box()
-                    .transform(&node_ref.global_transform()),
-            ) && result.min < min_toi
+            if let Some(result) = ray.aabb_intersection(&node_ref.world_bounding_box())
+                && result.min < min_toi
             {
                 closest = node;
                 min_toi = result.min;
