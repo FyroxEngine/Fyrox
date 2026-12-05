@@ -204,11 +204,17 @@ impl ConstructorProvider<Node, Graph> for NavigationalMesh {
 
 impl NodeTrait for NavigationalMesh {
     fn local_bounding_box(&self) -> AxisAlignedBoundingBox {
-        self.base.local_bounding_box()
+        let navmesh = self.navmesh.0.read();
+        let mut aabb = AxisAlignedBoundingBox::default();
+        for vertex in navmesh.vertices() {
+            aabb.add_point(*vertex);
+        }
+        aabb
     }
 
     fn world_bounding_box(&self) -> AxisAlignedBoundingBox {
-        self.base.world_bounding_box()
+        self.local_bounding_box()
+            .transform(&self.global_transform())
     }
 
     fn id(&self) -> Uuid {
