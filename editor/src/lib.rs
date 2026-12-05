@@ -370,7 +370,7 @@ pub struct StartupData {
     pub named_objects: bool,
 }
 
-pub struct UpdateLoopState(u32);
+pub struct UpdateLoopState(pub u32);
 
 impl Default for UpdateLoopState {
     fn default() -> Self {
@@ -380,19 +380,19 @@ impl Default for UpdateLoopState {
 }
 
 impl UpdateLoopState {
-    fn request_update_in_next_frame(&mut self) {
+    pub fn request_update_in_next_frame(&mut self) {
         self.0 = self.0.max(3);
     }
 
-    fn request_update_in_current_frame(&mut self) {
+    pub fn request_update_in_current_frame(&mut self) {
         self.0 = self.0.max(1);
     }
 
-    fn decrease_counter(&mut self) {
+    pub fn decrease_counter(&mut self) {
         self.0 = self.0.saturating_sub(1);
     }
 
-    fn is_suspended(&self) -> bool {
+    pub fn is_suspended(&self) -> bool {
         self.0 == 0
     }
 }
@@ -2884,6 +2884,9 @@ impl Editor {
                     }
                     Event::LoopExiting => {
                         self.on_exit();
+                    }
+                    Event::UserEvent(()) => {
+                        self.update_loop_state.request_update_in_current_frame();
                     }
                     _ => {
                         if self.is_active() {
