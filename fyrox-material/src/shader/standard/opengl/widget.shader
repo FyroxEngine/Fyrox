@@ -70,15 +70,15 @@
 
                     void main()
                     {
-                        vec2 size = vec2(fyrox_widgetData.boundsMax.x - fyrox_widgetData.boundsMin.x, fyrox_widgetData.boundsMax.y - fyrox_widgetData.boundsMin.y);
-                        vec2 normalizedPosition = (localPosition - fyrox_widgetData.boundsMin) / size;
-
                         if (fyrox_widgetData.brushType == 0) {
                             // Solid color
                             fragColor = fyrox_widgetData.solidColor;
                         } else {
                             // Gradient brush
                             float t = 0.0;
+
+                            vec2 size = vec2(fyrox_widgetData.boundsMax.x - fyrox_widgetData.boundsMin.x, fyrox_widgetData.boundsMax.y - fyrox_widgetData.boundsMin.y);
+                            vec2 normalizedPosition = (localPosition - fyrox_widgetData.boundsMin) / size;
 
                             if (fyrox_widgetData.brushType == 1) {
                                 // Linear gradient

@@ -130,7 +130,7 @@ impl ClippingGeometry {
 pub struct Command {
     /// Clipping bounds, should be used for scissor-test. Screen-space.
     pub clip_bounds: Rect<f32>,
-    /// Total bounds of command's geometry. Local space.
+    /// Total bounds of command's geometry. Local space. Valid only when used with a gradient brush.
     pub bounds: Rect<f32>,
     /// Brush defines the visual appearance of rendered geometry.
     pub brush: Brush,
@@ -1062,7 +1062,11 @@ impl DrawingContext {
     ) {
         if self.triangles_to_commit > 0 {
             let triangles = self.pending_range();
-            let bounds = self.bounds_of(triangles.clone());
+            let bounds = if brush.is_gradient() {
+                self.bounds_of(triangles.clone())
+            } else {
+                Default::default()
+            };
 
             let opacity = *self.opacity_stack.last().unwrap();
             self.render_data.command_buffer.push(Command {
