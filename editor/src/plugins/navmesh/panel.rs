@@ -19,21 +19,17 @@
 // SOFTWARE.
 
 use crate::{
-    Message, Mode,
+    Message,
     fyrox::{
         core::{pool::Handle, reflect::prelude::*},
         engine::Engine,
         graph::SceneGraph,
         gui::{
-            BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
-            VerticalAlignment,
+            BuildContext, Thickness, UserInterface,
             button::{Button, ButtonBuilder, ButtonMessage},
-            grid::{Column, GridBuilder},
-            image::Image,
+            grid::{Column, Grid, GridBuilder, Row},
             message::UiMessage,
-            stack_panel::StackPanelBuilder,
             widget::{WidgetBuilder, WidgetMessage},
-            window::{Window, WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
         },
         scene::navmesh::NavigationalMesh,
     },
@@ -42,22 +38,20 @@ use crate::{
     plugins::navmesh::{
         self, command::ConnectNavmeshEdgesCommand, interaction::NavmeshInteractionMode,
     },
-    utils::window_content,
 };
 
 pub struct NavmeshPanel {
-    pub window: Handle<Window>,
+    pub root: Handle<Grid>,
     connect_edges: Handle<Button>,
     edit: Handle<Button>,
     sender: MessageSender,
-    scene_frame: Handle<Image>,
 }
 
 impl NavmeshPanel {
-    pub fn new(scene_frame: Handle<Image>, ctx: &mut BuildContext, sender: MessageSender) -> Self {
+    pub fn new(ctx: &mut BuildContext, sender: MessageSender) -> Self {
         let edit = ButtonBuilder::new(
             WidgetBuilder::new()
-                .with_width(120.0)
+                .on_column(0)
                 .with_height(26.0)
                 .with_margin(Thickness::uniform(1.0)),
         )
@@ -66,44 +60,27 @@ impl NavmeshPanel {
 
         let connect_edges = ButtonBuilder::new(
             WidgetBuilder::new()
-                .with_width(120.0)
+                .on_column(1)
                 .with_height(26.0)
                 .with_margin(Thickness::uniform(1.0)),
         )
         .with_text("Connect Edges")
         .build(ctx);
 
-        let window = WindowBuilder::new(
+        let root = GridBuilder::new(
             WidgetBuilder::new()
-                .with_width(250.0)
-                .with_height(60.0)
-                .with_name("NavmeshPanel"),
+                .with_child(edit)
+                .with_child(connect_edges),
         )
-        .open(false)
-        .with_title(WindowTitle::text("Navmesh"))
-        .with_tab_label("Navmesh")
-        .with_content(
-            GridBuilder::new(
-                WidgetBuilder::new().with_child(
-                    StackPanelBuilder::new(
-                        WidgetBuilder::new()
-                            .with_child(edit)
-                            .with_child(connect_edges),
-                    )
-                    .with_orientation(Orientation::Horizontal)
-                    .build(ctx),
-                ),
-            )
-            .add_column(Column::stretch())
-            .build(ctx),
-        )
+        .add_row(Row::auto())
+        .add_column(Column::stretch())
+        .add_column(Column::stretch())
         .build(ctx);
 
         Self {
-            window,
+            root,
             sender,
             connect_edges,
-            scene_frame,
             edit,
         }
     }
@@ -156,35 +133,10 @@ impl NavmeshPanel {
                         .is_some_and(|s| s.edges().count() >= 2),
                 ),
             );
-            ui.send(
-                self.window,
-                WindowMessage::Open {
-                    alignment: WindowAlignment::Relative {
-                        relative_to: self.scene_frame.to_base(),
-                        horizontal_alignment: HorizontalAlignment::Right,
-                        vertical_alignment: VerticalAlignment::Top,
-                        margin: Thickness::uniform(1.0),
-                    },
-                    modal: false,
-                    focus_content: false,
-                },
-            );
-        } else {
-            engine
-                .user_interfaces
-                .first()
-                .send(self.window, WindowMessage::Close);
         }
     }
 
-    pub fn on_mode_changed(&mut self, ui: &UserInterface, mode: &Mode) {
-        ui.send(
-            window_content(self.window, ui),
-            WidgetMessage::Enabled(mode.is_edit()),
-        );
-    }
-
     pub fn destroy(self, ui: &UserInterface) {
-        ui.send(self.window, WidgetMessage::Remove);
+        ui.send(self.root, WidgetMessage::Remove);
     }
 }

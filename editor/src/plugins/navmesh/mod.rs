@@ -25,12 +25,13 @@ use crate::{
         graph::SceneGraph,
         gui::{
             inspector::editors::inspectable::InspectablePropertyEditorDefinition,
-            message::UiMessage,
+            message::UiMessage, widget::WidgetMessage,
         },
         scene::navmesh::NavigationalMesh,
     },
     game_scene::{GameScene, Selection},
     plugin::EditorPlugin,
+    plugins::inspector::InspectorPlugin,
     settings::Settings,
 };
 
@@ -84,12 +85,6 @@ impl EditorPlugin for NavmeshPlugin {
         panel.sync_to_model(&editor.engine, &entry.selection, game_scene);
     }
 
-    fn on_mode_changed(&mut self, editor: &mut Editor) {
-        let panel = some_or_return!(self.panel.as_mut());
-        let ui = editor.engine.user_interfaces.first();
-        panel.on_mode_changed(ui, &editor.mode);
-    }
-
     fn on_ui_message(&mut self, message: &mut UiMessage, editor: &mut Editor) {
         let entry = editor.scenes.current_scene_entry_mut();
         let panel = some_or_return!(self.panel.as_mut());
@@ -128,11 +123,10 @@ impl EditorPlugin for NavmeshPlugin {
 
                 if self.panel.is_none() {
                     let ui = editor.engine.user_interfaces.first_mut();
-                    let panel = NavmeshPanel::new(
-                        editor.scene_viewer.frame(),
-                        &mut ui.build_ctx(),
-                        editor.message_sender.clone(),
-                    );
+                    let panel =
+                        NavmeshPanel::new(&mut ui.build_ctx(), editor.message_sender.clone());
+                    let inspector = editor.plugins.get::<InspectorPlugin>();
+                    ui.send(panel.root, WidgetMessage::link_with(inspector.head));
                     self.panel = Some(panel);
                 }
             } else {
