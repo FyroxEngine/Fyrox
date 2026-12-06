@@ -46,6 +46,7 @@ js-sys = "0.3.53"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = "0.6.0"
+once_cell = "1"
 
 [features]
 serde = ["nalgebra/serde-serialize", "uuid/serde"]
