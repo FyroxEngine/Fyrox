@@ -150,6 +150,7 @@ jobs:
           java-version: "17"
           distribution: "temurin"
       - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-30"
       - uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26
