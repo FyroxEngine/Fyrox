@@ -48,7 +48,7 @@ jobs:
           RUSTFLAGS: -C prefer-dynamic=yes
         run: |
           cargo build --verbose --workspace --all-targets --features=default,mesh_analysis,backend_opengl,backend_wgpu --profile github-ci
-          cargo test --verbose ---workspace --features=default,mesh_analysis,backend_opengl,backend_wgpu --profile github-ci
+          cargo test --verbose --workspace --features=default,mesh_analysis,backend_opengl,backend_wgpu --profile github-ci
 
   wasm:
     name: Wasm CI
