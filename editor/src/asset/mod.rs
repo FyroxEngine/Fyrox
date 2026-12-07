@@ -483,7 +483,7 @@ impl AssetBrowser {
             if path.exists() {
                 Log::verify(watcher.watch(path, RecursiveMode::NonRecursive));
             } else {
-                Log::err(format!("cannot watch non-existing path {path:?}"));
+                err!("cannot watch non-existing path {path:?}");
             }
         }
 

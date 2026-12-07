@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use fyrox::core::log::Log;
-
 use crate::world::WorldViewer;
 use crate::{
     Message,
@@ -51,7 +49,7 @@ use crate::{
     },
     message::MessageSender,
 };
-use fyrox::core::ok_or_return;
+use fyrox::core::{err, ok_or_return};
 use fyrox::gui::border::Border;
 use fyrox::gui::image::Image;
 use fyrox::gui::message::MessageData;
@@ -166,7 +164,7 @@ impl AssetItem {
             if let Ok(path) = make_relative_path(&self.path) {
                 match block_on(resource_manager.request::<TileSet>(path)) {
                     Ok(tile_set) => sender.send(Message::OpenTileSetEditor(tile_set)),
-                    Err(err) => Log::err(format!("Open tileset error: {err:?}")),
+                    Err(err) => err!("Open tileset error: {err:?}"),
                 }
             }
         } else if self
@@ -177,7 +175,7 @@ impl AssetItem {
             if let Ok(path) = make_relative_path(&self.path) {
                 match block_on(resource_manager.request::<TileMapBrush>(path)) {
                     Ok(brush) => sender.send(Message::OpenTileMapBrushEditor(brush)),
-                    Err(err) => Log::err(format!("Open tile_map_brush error: {err:?}")),
+                    Err(err) => err!("Open tile_map_brush error: {err:?}"),
                 }
             }
         } else if self.path.is_dir() {

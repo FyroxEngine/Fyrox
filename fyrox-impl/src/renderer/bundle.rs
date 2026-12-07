@@ -79,6 +79,7 @@ use crate::{
     },
 };
 use fxhash::{FxBuildHasher, FxHashMap, FxHasher};
+use fyrox_core::err;
 use fyrox_graph::NodeWrapper;
 use fyrox_resource::manager::ResourceManager;
 use std::{
@@ -256,11 +257,13 @@ pub fn write_with_material<T, C, G>(
                         buf.push(material_value);
                     } else {
                         buf.push($shader_value);
-                        Log::err(format!(
+                        err!(
                             "Unable to use material property {} because of mismatching types.\
                             Expected {:?} got {:?}. Fallback to shader default value.",
-                            shader_property.name, shader_property, property
-                        ));
+                            shader_property.name,
+                            shader_property,
+                            property
+                        );
                     }
                 } else {
                     buf.push($shader_value);
@@ -372,11 +375,13 @@ pub fn make_texture_binding(
                     })
                     .unwrap_or(fallback)
             } else {
-                Log::err(format!(
+                err!(
                     "Unable to use texture binding {}, types mismatch! Expected \
                                 {:?} got {:?}",
-                    resource_definition.name, resource_definition.kind, binding
-                ));
+                    resource_definition.name,
+                    resource_definition.kind,
+                    binding
+                );
 
                 fallback
             }

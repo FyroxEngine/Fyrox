@@ -518,9 +518,7 @@ pub trait NodeWrapper: Reflect + NameProvider + Clone {
                             parent_value = parent_inheritable.inner_value_ref().try_clone_box();
                         }
                     }
-                    Err(e) => Log::err(format!(
-                        "Failed to resolve parent path {path}. Reason: {e:?}"
-                    )),
+                    Err(e) => err!("Failed to resolve parent path {path}. Reason: {e:?}"),
                 });
 
             // Check whether the child's field is inheritable and modified.
@@ -532,12 +530,10 @@ pub trait NodeWrapper: Reflect + NameProvider + Clone {
                         if let Some(child_inheritable) = child_field.as_inheritable_variable_mut() {
                             need_revert = child_inheritable.is_modified();
                         } else {
-                            Log::err(format!("Property {path} is not inheritable!"))
+                            err!("Property {path} is not inheritable!")
                         }
                     }
-                    Err(e) => Log::err(format!(
-                        "Failed to resolve child path {path}. Reason: {e:?}"
-                    )),
+                    Err(e) => err!("Failed to resolve child path {path}. Reason: {e:?}"),
                 });
 
             // Try to apply it to the child.

@@ -37,8 +37,8 @@ use crate::{
         state::LoadError,
     },
     core::{
-        ImmutableString, algebra::Vector2, color::Color, io::FileError, log::Log,
-        reflect::prelude::*, visitor::prelude::*,
+        ImmutableString, algebra::Vector2, color::Color, io::FileError, reflect::prelude::*,
+        visitor::prelude::*,
     },
     fxhash::{FxHashMap, FxHashSet},
     material::{MaterialResource, MaterialResourceExtension},
@@ -54,7 +54,7 @@ use std::{
 };
 
 use super::*;
-use fyrox_core::{swap_hash_map_entries, swap_hash_map_entry};
+use fyrox_core::{err, swap_hash_map_entries, swap_hash_map_entry};
 pub use property::*;
 
 const DEFAULT_TILE_SIZE: Vector2<u32> = Vector2::new(16, 16);
@@ -1905,7 +1905,7 @@ impl TileSet {
         let mut animation_changes: bool = false;
         for (handle, tile_update) in update.iter_mut() {
             let Some(page) = self.pages.get_mut(&handle.page()) else {
-                Log::err("Tile set update page missing.");
+                err!("Tile set update page missing.");
                 continue;
             };
             if page.is_transform_set() {

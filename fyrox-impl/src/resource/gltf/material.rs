@@ -28,7 +28,7 @@ use std::{
 
 use crate::{
     asset::{Resource, manager::ResourceManager, state::LoadError, untyped::ResourceKind},
-    core::{algebra::Vector4, color::Color, log::Log},
+    core::{algebra::Vector4, color::Color},
     material::{
         Material, MaterialProperty, MaterialResource,
         shader::{Shader, ShaderResource},
@@ -97,6 +97,7 @@ fn convert_mag(filter: GltfMagFilter) -> FyroxMagFilter {
 
 use crate::material::{MaterialResourceBinding, MaterialTextureBinding};
 use crate::resource::texture::TextureWrapMode as FyroxWrapMode;
+use fyrox_core::err;
 use fyrox_resource::builtin::BuiltInResource;
 use fyrox_resource::embedded_data_source;
 use gltf::texture::WrappingMode as GltfWrapMode;
@@ -194,7 +195,7 @@ pub async fn import_materials(
         match import_material(mat, textures).await {
             Ok(res) => result.push(res),
             Err(err) => {
-                Log::err(format!("glTF material failed to import. Reason: {err:?}"));
+                err!("glTF material failed to import. Reason: {err:?}");
                 result.push(MaterialResource::new_ok(
                     Uuid::new_v4(),
                     ResourceKind::Embedded,

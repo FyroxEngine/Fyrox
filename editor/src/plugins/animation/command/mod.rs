@@ -20,7 +20,6 @@
 
 use crate::fyrox::{
     core::{
-        log::Log,
         math::curve::Curve,
         pool::{ErasedHandle, Handle, Ticket},
         uuid::Uuid,
@@ -39,6 +38,7 @@ use crate::{
     ui_scene::commands::UiSceneContext,
 };
 
+use fyrox::core::err;
 use fyrox::core::reflect::Reflect;
 use fyrox::generic_animation::track::TrackBinding;
 use std::{
@@ -192,7 +192,7 @@ impl<N: Reflect> ReplaceTrackCurveCommand<N> {
             }
         }
 
-        Log::err(format!("There's no such curve with id {}", self.curve.id()))
+        err!("There's no such curve with id {}", self.curve.id())
     }
 }
 

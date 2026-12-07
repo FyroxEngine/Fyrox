@@ -1461,9 +1461,7 @@ impl Engine {
             });
 
             if let Err(err) = self.sound_engine.initialize_audio_output_device() {
-                Log::err(format!(
-                    "Unable to initialize audio output device! Reason: {err:?}"
-                ));
+                err!("Unable to initialize audio output device! Reason: {err:?}");
             }
 
             Ok(())
@@ -1597,9 +1595,7 @@ impl Engine {
         #[cfg(any(unix, windows))]
         {
             if let Err(message) = self.reload_dynamic_plugins(dt, controller, lag, on_reloaded) {
-                Log::err(format!(
-                    "Unable to reload dynamic plugins. Reason: {message}"
-                ))
+                err!("Unable to reload dynamic plugins. Reason: {message}")
             }
         }
     }

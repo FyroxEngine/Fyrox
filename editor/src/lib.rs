@@ -172,7 +172,7 @@ use crate::{
     world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
-use fyrox::core::some_or_continue;
+use fyrox::core::{err, some_or_continue, warn};
 use fyrox::{
     asset::{Resource, collect_used_resources, event::ResourceEvent},
     core::{dyntype::DynTypeConstructorContainer, some_or_return},
@@ -1347,14 +1347,14 @@ impl Editor {
         }
 
         if self.scenes.is_empty() {
-            Log::err("Cannot enter build mode when there is no scene!");
+            err!("Cannot enter build mode when there is no scene!");
             return;
         };
 
         let entry = self.scenes.current_scene_entry_ref();
 
         let Some(path) = entry.path.as_ref().cloned() else {
-            Log::err("Save your scene first!");
+            err!("Save your scene first!");
             return;
         };
 
@@ -1366,14 +1366,14 @@ impl Editor {
             .profiles
             .get(self.settings.build.selected_profile)
         else {
-            Log::err("Selected build profile index is invalid.");
+            err!("Selected build profile index is invalid.");
             return;
         };
 
-        Log::info(format!(
+        info!(
             "Trying to run the game using command: {}",
             build_profile.run_command
-        ));
+        );
 
         let mut command = build_profile.run_command.make_command();
 
@@ -1411,23 +1411,23 @@ impl Editor {
 
                 self.on_mode_changed();
             }
-            Err(e) => Log::err(format!("Failed to enter play mode: {e:?}")),
+            Err(e) => err!("Failed to enter play mode: {e:?}"),
         }
     }
 
     fn set_build_mode(&mut self, play_after_build: bool) {
         if matches!(self.mode, Mode::Build { .. }) {
-            Log::err("Cannot enter build mode when another build mode is active!");
+            err!("Cannot enter build mode when another build mode is active!");
             return;
         }
 
         if self.scenes.is_empty() {
-            Log::err("Cannot enter build mode when there is no scene!");
+            err!("Cannot enter build mode when there is no scene!");
             return;
         };
 
         if self.scenes.current_scene_entry_ref().path.is_none() {
-            Log::err("Save your scene first!");
+            err!("Save your scene first!");
             return;
         }
 
@@ -1437,7 +1437,7 @@ impl Editor {
             .profiles
             .get(self.settings.build.selected_profile)
         else {
-            Log::err("Selected build profile index is invalid.");
+            err!("Selected build profile index is invalid.");
             return;
         };
 
@@ -1704,10 +1704,10 @@ impl Editor {
         let path = match make_relative_path(path.clone()) {
             Ok(path) => path,
             Err(err) => {
-                Log::err(format!(
+                err!(
                     "Failed to create relative path for {}. Reason: {err}",
                     path.display()
-                ));
+                );
                 return;
             }
         };
@@ -1845,10 +1845,7 @@ impl Editor {
                     }
                 });
             } else {
-                Log::err(format!(
-                    "{} is not a game scene or UI scene!",
-                    scene_path.display()
-                ));
+                err!("{} is not a game scene or UI scene!", scene_path.display());
             }
         }
     }
@@ -2055,7 +2052,7 @@ impl Editor {
                 engine.resource_manager.state().set_watcher(Some(watcher));
             }
             Err(e) => {
-                Log::err(format!("Unable to create resource watcher. Reason {e:?}"));
+                err!("Unable to create resource watcher. Reason {e:?}");
             }
         }
 
@@ -2066,9 +2063,7 @@ impl Editor {
         self.world_viewer
             .on_configure(engine.user_interfaces.first(), &self.settings);
 
-        Log::info(format!(
-            "New working directory was successfully set: {working_directory:?}"
-        ));
+        info!("New working directory was successfully set: {working_directory:?}");
     }
 
     fn poll_ui_messages(&mut self) -> usize {
@@ -2111,7 +2106,7 @@ impl Editor {
                             Log::warn(format!("Game was closed: {status:?}"))
                         }
                     }
-                    Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                    Err(err) => err!("Failed to wait for game process: {err:?}"),
                 }
             }
             Mode::Build {
@@ -2142,10 +2137,10 @@ impl Editor {
 
                                 *process = Some(new_process);
                             }
-                            Err(e) => Log::err(format!("Failed to enter build mode: {e:?}")),
+                            Err(e) => err!("Failed to enter build mode: {e:?}"),
                         }
                     } else {
-                        Log::warn("Empty build command queue!");
+                        warn!("Empty build command queue!");
                         self.mode = Mode::Edit;
                         self.on_mode_changed();
                         return;
@@ -2164,7 +2159,7 @@ impl Editor {
                                 let wtf_code = 12345;
                                 let code = status.code().unwrap_or(wtf_code);
                                 if code != success_code {
-                                    Log::err("Failed to build the game!");
+                                    err!("Failed to build the game!");
                                     self.mode = Mode::Edit;
                                     self.on_mode_changed();
                                 } else if queue.is_empty() && play_after_build {
@@ -2194,7 +2189,7 @@ impl Editor {
                                 }
                             }
                         }
-                        Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                        Err(err) => err!("Failed to wait for game process: {err:?}"),
                     }
                 }
             }
@@ -2749,7 +2744,7 @@ impl Editor {
                 Ok(_) => {
                     Log::info("Graphics settings were applied successfully!");
                 }
-                Err(e) => Log::err(format!("Failed to apply graphics settings! Reason: {e:?}")),
+                Err(e) => err!("Failed to apply graphics settings! Reason: {e:?}"),
             }
         }
     }

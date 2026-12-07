@@ -27,13 +27,13 @@ use crate::{
     core::{
         algebra::{Matrix3, Point2, Vector2},
         color::Color,
-        log::Log,
         math::{self, Rect, TriangleDefinition},
     },
     font::FontResource,
     formatted_text::FormattedText,
 };
 use bytemuck::{Pod, Zeroable};
+use fyrox_core::err;
 use fyrox_core::math::{OptionRect, round_to_step};
 use fyrox_material::MaterialResource;
 use fyrox_texture::TextureResource;
@@ -801,7 +801,7 @@ impl TransformStack {
         if let Some(top) = self.stack.pop() {
             self.transform = top;
         } else {
-            Log::err("TransformStack pop failure.")
+            err!("TransformStack pop failure.")
         }
     }
 }

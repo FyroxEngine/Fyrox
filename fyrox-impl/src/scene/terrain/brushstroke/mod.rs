@@ -57,6 +57,8 @@ use std::sync::mpsc::{Receiver, SendError, Sender};
 
 pub mod brushraster;
 use brushraster::*;
+use fyrox_core::err;
+
 pub mod strokechunks;
 use strokechunks::*;
 
@@ -226,7 +228,7 @@ impl BrushSender {
 }
 
 fn on_send_failure(error: SendError<BrushThreadMessage>) {
-    Log::err(format!("A brush painting message was not sent. {error:?}"));
+    err!("A brush painting message was not sent. {error:?}");
 }
 
 /// Type for a callback that delivers the original data of textures that have been modified
@@ -965,7 +967,7 @@ impl ChunkData {
     fn verify_texture_size(&self, texture: &ResourceDataRef<'_, Texture>) -> bool {
         let size = size_from_texture(texture);
         if size != self.size {
-            Log::err("Command swap failed due to texture size mismatch");
+            err!("Command swap failed due to texture size mismatch");
             false
         } else {
             true

@@ -20,7 +20,7 @@
 
 use crate::fyrox::{
     asset::manager::ResourceManager,
-    core::{log::Log, pool::Handle, reflect::prelude::*},
+    core::{pool::Handle, reflect::prelude::*},
     engine::SerializationContext,
     graph::{NodeWrapper, SceneGraph},
     scene::{Scene, graph::SubGraph, node::Node},
@@ -32,6 +32,7 @@ use crate::{
     game_scene::{GraphSelection, Selection, clipboard::DeepCloneResult},
     message::MessageSender,
 };
+use fyrox::core::err;
 use fyrox::gui::clipboard::ClipboardContainer;
 use std::sync::Arc;
 
@@ -291,10 +292,10 @@ impl CommandTrait for RevertSceneNodePropertyCommand {
                 old_value.take().unwrap(),
                 &mut |result| {
                     if result.is_err() {
-                        Log::err(format!(
+                        err!(
                             "Failed to revert property {}. Reason: no such property!",
                             self.path
-                        ))
+                        )
                     }
                 },
             );

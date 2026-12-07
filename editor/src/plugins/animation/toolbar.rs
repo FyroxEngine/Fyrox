@@ -70,6 +70,7 @@ use crate::{
     },
 };
 use fyrox::core::color::Color;
+use fyrox::core::err;
 use fyrox::gui::utils::ImageButtonBuilder;
 use std::any::TypeId;
 
@@ -1036,11 +1037,11 @@ impl Toolbar {
                         }
                     }
                 }
-                Err(err) => Log::err(format!(
+                Err(err) => err!(
                     "Failed to load {} animation file! Reason: {:?}",
                     path.display(),
                     err
-                )),
+                ),
             }
         }
     }

@@ -29,9 +29,8 @@ use crate::{
     state::{LoadError, ResourceState},
 };
 use fxhash::FxHasher64;
-use fyrox_core::SafeLock;
-use fyrox_core::log::Log;
 use fyrox_core::parking_lot::MutexGuard;
+use fyrox_core::{SafeLock, err};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use std::{
@@ -275,7 +274,7 @@ impl Visit for UntypedResource {
     fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
         let result = self.visit_with_type_uuid(name, None, visitor);
         if let Err(err) = &result {
-            Log::err(format!("Resource error for untyped resource: {err}"));
+            err!("Resource error for untyped resource: {err}");
             if let Ok(region) = visitor.enter_region(name) {
                 region.debug();
             }

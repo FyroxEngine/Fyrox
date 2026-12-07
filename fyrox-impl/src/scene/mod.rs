@@ -78,9 +78,9 @@ use crate::{
     utils::navmesh::Navmesh,
 };
 use fxhash::FxHashSet;
-use fyrox_core::blank_reflect_ref;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
 use fyrox_core::pool::PoolError;
+use fyrox_core::{blank_reflect_ref, err, info};
 use std::{
     fmt::{Display, Formatter},
     ops::{Index, IndexMut},
@@ -437,13 +437,13 @@ impl SceneLoader {
 
         for result in results {
             if let Err(err) = result {
-                Log::err(format!("Scene resource loading error: {:?}", err));
+                err!("Scene resource loading error: {:?}", err);
             }
         }
 
-        Log::info(format!(
+        info!(
             "SceneLoader::finish() - All {used_resources_count} resources have finished loading."
-        ));
+        );
 
         // We have to wait until skybox textures are all loaded, because we need to read their data
         // to re-create cube map.

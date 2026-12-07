@@ -36,6 +36,7 @@ use crate::{
     message::UiMessage,
     widget::{Widget, WidgetBuilder},
 };
+use fyrox_core::err;
 use fyrox_graph::constructor::{ConstructorProvider, GraphNodeConstructor};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,9 +127,7 @@ impl BoundValueCollectionExt for BoundValueCollection {
                     if let TrackValue::Vector2(v) = bound_value.value {
                         node_ref.set_desired_local_position(v);
                     } else {
-                        Log::err(
-                            "Unable to apply position, because underlying type is not Vector2!",
-                        )
+                        err!("Unable to apply position, because underlying type is not Vector2!",)
                     }
                 }
                 ValueBinding::Scale => Log::warn("Implement me!"),

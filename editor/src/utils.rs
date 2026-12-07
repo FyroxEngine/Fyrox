@@ -36,6 +36,7 @@ use crate::{
     },
     load_image,
 };
+use fyrox::core::err;
 use fyrox::core::log::Log;
 use fyrox::core::pool::ObjectOrVariant;
 use fyrox::core::uuid::{Uuid, uuid};
@@ -188,9 +189,7 @@ pub fn show_in_explorer<P: AsRef<Path>>(path: P) {
         fn execute_command(command: &mut Command) {
             match command.spawn() {
                 Ok(mut process) => Log::verify(process.wait()),
-                Err(err) => Log::err(format!(
-                    "Failed to show asset item in explorer. Reason: {err:?}"
-                )),
+                Err(err) => err!("Failed to show asset item in explorer. Reason: {err:?}"),
             }
         }
 
@@ -200,9 +199,7 @@ pub fn show_in_explorer<P: AsRef<Path>>(path: P) {
     #[cfg(not(target_os = "windows"))]
     {
         if let Err(err) = opener::reveal(path) {
-            Log::err(format!(
-                "Failed to show asset item in explorer. Reason: {err:?}"
-            ))
+            err!("Failed to show asset item in explorer. Reason: {err:?}")
         }
     }
 }

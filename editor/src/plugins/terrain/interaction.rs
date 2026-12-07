@@ -18,12 +18,19 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use super::{
+    command::{
+        ModifyTerrainHeightCommand, ModifyTerrainHolesCommand, ModifyTerrainLayerMaskCommand,
+    },
+    gizmo::BrushGizmo,
+    panel::BrushPanel,
+    settings::{TerrainSettings, TerrainSettingsExtension},
+};
 use crate::{
     fyrox::{
         core::{
             algebra::{Vector2, Vector3},
             arrayvec::ArrayVec,
-            log::Log,
             math::vector_to_quat,
             pool::Handle,
             reflect::prelude::*,
@@ -55,18 +62,10 @@ use crate::{
     scene::controller::SceneController,
     settings::Settings,
 };
+use fyrox::core::err;
 use std::{
     fmt::{Debug, Formatter},
     sync::mpsc::channel,
-};
-
-use super::{
-    command::{
-        ModifyTerrainHeightCommand, ModifyTerrainHolesCommand, ModifyTerrainLayerMaskCommand,
-    },
-    gizmo::BrushGizmo,
-    panel::BrushPanel,
-    settings::{TerrainSettings, TerrainSettingsExtension},
 };
 
 fn modify_clamp(x: &mut f32, delta: f32, min: f32, max: f32) {
@@ -165,7 +164,7 @@ impl TerrainInteractionMode {
         {
             Ok(_) => (),
             Err(_) => {
-                Log::err("Brush thread failed to start.");
+                err!("Brush thread failed to start.");
                 self.brush_sender = None;
             }
         }
@@ -204,7 +203,7 @@ impl TerrainInteractionMode {
         if let Some(sender) = &self.brush_sender {
             sender.start_stroke(brush, handle, data);
         } else {
-            Log::err("Brush thread failure");
+            err!("Brush thread failure");
         }
     }
     fn draw(&mut self, terrain: &mut Terrain, settings: &Settings) {
@@ -289,7 +288,7 @@ impl InteractionMode for TerrainInteractionMode {
                 if terrain_settings.brush.target == BrushTarget::HoleMask
                     && !terrain.holes_enabled()
                 {
-                    Log::err("Invalid brush stroke. Holes are not enabled on terrain.");
+                    err!("Invalid brush stroke. Holes are not enabled on terrain.");
                     return;
                 }
                 self.start_stroke(terrain, handle, shift, settings);

@@ -66,6 +66,7 @@ use crate::{
     },
 };
 use fxhash::FxHashMap;
+use fyrox_core::err;
 use fyrox_core::pool::ObjectOrVariant;
 use fyrox_ui::{UiNode, UserInterface};
 use serde::{Deserialize, Serialize};
@@ -507,9 +508,7 @@ impl ModelResourceExtension for ModelResource {
 
     fn begin_instantiation<'a>(&'a self, dest_scene: &'a mut Scene) -> InstantiationContext<'a> {
         if !self.is_ok() {
-            Log::err(format!(
-                "Instantiating a model from a resource that is not loaded: {self:?}"
-            ));
+            err!("Instantiating a model from a resource that is not loaded: {self:?}");
         }
         InstantiationContext {
             model: self,

@@ -67,6 +67,7 @@ use crate::{
     plugin::EditorPlugin,
     world::selection::GraphSelection,
 };
+use fyrox::core::err;
 use fyrox::gui::button::Button;
 use fyrox::gui::clipboard::ClipboardContainer;
 use fyrox::gui::menu::MenuItem;
@@ -1222,7 +1223,7 @@ impl RagdollWizard {
                     Default::default(),
                 ) {
                     for error in sync_errors {
-                        Log::err(format!("Failed to sync property. Reason: {error:?}"))
+                        err!("Failed to sync property. Reason: {error:?}")
                     }
                 }
             }

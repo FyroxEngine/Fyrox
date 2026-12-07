@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use crate::{
-    core::{arrayvec::ArrayVec, log::Log, math::Rect, sstorage::ImmutableString},
+    core::{arrayvec::ArrayVec, math::Rect, sstorage::ImmutableString},
     graphics::{
         DrawParameters, ElementRange,
         error::FrameworkError,
@@ -41,6 +41,7 @@ use crate::{
     },
 };
 use fxhash::FxHashMap;
+use fyrox_core::err;
 use std::ops::Deref;
 
 pub struct NamedValue<T> {
@@ -399,7 +400,7 @@ impl ShaderCache {
             ) {
                 Ok(shader_set) => Some(shader_set),
                 Err(error) => {
-                    Log::err(format!("{error}"));
+                    err!("{error}");
                     None
                 }
             }

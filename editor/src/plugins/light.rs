@@ -52,6 +52,7 @@ use crate::{
     menu::create_menu_item_shortcut,
     plugin::EditorPlugin,
 };
+use fyrox::core::err;
 use fyrox::gui::clipboard::ClipboardContainer;
 use std::{
     path::PathBuf,
@@ -413,9 +414,7 @@ impl LightPanel {
                             }
                         })
                     {
-                        Log::err(format!(
-                            "Failed to create a new lightmap generation thread. Reason: {e}"
-                        ))
+                        err!("Failed to create a new lightmap generation thread. Reason: {e}")
                     }
                 }
             } else if message.destination() == self.clear_lightmap {
@@ -457,11 +456,11 @@ impl LightPanel {
             match result {
                 Ok(lightmap) => {
                     if let Err(err) = scene.graph.set_lightmap(Some(lightmap)) {
-                        Log::err(format!("Failed to set generated lightmap. Reason: {err}"));
+                        err!("Failed to set generated lightmap. Reason: {err}");
                     }
                 }
                 Err(err) => {
-                    Log::err(format!("Failed to generated a lightmap. Reason: {err}"));
+                    err!("Failed to generated a lightmap. Reason: {err}");
                 }
             }
 

@@ -27,7 +27,7 @@
 //! In contrast, a tile set is a directory for finding tile data according to a specific position on
 //! a specific page. Tiles can be moved in a tile set, but doing so will affect the lookup of tile data.
 
-use fyrox_core::{futures::executor::block_on, log::Log};
+use fyrox_core::{err, futures::executor::block_on};
 
 use crate::{
     asset::{
@@ -143,7 +143,7 @@ impl Visit for BrushMacroInstanceList {
                 let mut value = BrushMacroData::default();
                 match value.visit(&name, &mut region) {
                     Ok(()) => self.0.push(value),
-                    Err(err) => Log::err(format!("Failed to load brush tool data due to: {err}")),
+                    Err(err) => err!("Failed to load brush tool data due to: {err}"),
                 }
             }
         } else {
@@ -274,14 +274,14 @@ impl TileMapBrush {
         let tile_set = match block_on(tile_set.clone()) {
             Ok(tile_set) => tile_set,
             Err(e) => {
-                Log::err(format!("Tile set load failed! Reason: {e:?}"));
+                err!("Tile set load failed! Reason: {e:?}");
                 return false;
             }
         };
         if tile_set.is_ok() {
             true
         } else {
-            Log::err("Tile set load failed!");
+            err!("Tile set load failed!");
             false
         }
     }
@@ -292,12 +292,12 @@ impl TileMapBrush {
         let tile_set = match block_on(tile_set.clone()) {
             Ok(tile_set) => tile_set,
             Err(e) => {
-                Log::err(format!("Tile set load failed! Reason: {e:?}"));
+                err!("Tile set load failed! Reason: {e:?}");
                 return None;
             }
         };
         if !tile_set.is_ok() {
-            Log::err("Tile set load failed!");
+            err!("Tile set load failed!");
             return None;
         }
         Some(tile_set)

@@ -64,6 +64,7 @@ use crate::{
     plugin::EditorPlugin,
     settings::build::BuildSettings,
 };
+use fyrox::core::err;
 use fyrox::engine::ApplicationLoopController;
 use fyrox_build_tools::export::{BuildResult, ExportOptions};
 use std::sync::{Arc, atomic::AtomicBool, mpsc, mpsc::Receiver};
@@ -418,7 +419,7 @@ impl ExportWindow {
                     0 => self.export_options.target_platform = TargetPlatform::PC,
                     1 => self.export_options.target_platform = TargetPlatform::WebAssembly,
                     2 => self.export_options.target_platform = TargetPlatform::Android,
-                    _ => Log::err("Unhandled platform index!"),
+                    _ => err!("Unhandled platform index!"),
                 }
 
                 let build_targets = match self.export_options.target_platform {
@@ -480,7 +481,7 @@ impl ExportWindow {
                 Default::default(),
             ) {
                 for error in sync_errors {
-                    Log::err(format!("Failed to sync property. Reason: {error:?}"))
+                    err!("Failed to sync property. Reason: {error:?}")
                 }
             }
         }
@@ -517,7 +518,7 @@ impl ExportWindow {
                     Log::info("Build finished!");
                     self.child_processes.append(&mut output.child_processes);
                 }
-                Err(err) => Log::err(format!("Build failed! Reason: {err}")),
+                Err(err) => err!("Build failed! Reason: {err}"),
             }
 
             ui.send(self.export, WidgetMessage::Enabled(true));

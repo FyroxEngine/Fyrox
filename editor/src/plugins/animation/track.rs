@@ -28,7 +28,6 @@ use crate::{
             algebra::{SVector, UnitQuaternion, Vector2, Vector3, Vector4},
             color::Color,
             err,
-            log::Log,
             math::curve::{CurveKey, CurveKeyKind},
             ok_or_continue,
             pool::{ErasedHandle, Handle},
@@ -1128,14 +1127,12 @@ impl TrackList {
                                 }
                             }
                             Err(e) => {
-                                Log::err(format!(
-                                    "Invalid property path {property_path:?}. Error: {e:?}!"
-                                ));
+                                err!("Invalid property path {property_path:?}. Error: {e:?}!");
                             }
                         })
                     }
                 } else {
-                    Log::err("Invalid node handle!");
+                    err!("Invalid node handle!");
                 }
             } else if message.is_from(self.context_menu.property_rebinding_selector)
                 && let Some(entry) = selected_properties.first()
@@ -1398,7 +1395,7 @@ impl TrackList {
         };
 
         let Ok(node) = graph.try_get_node(binding.target()) else {
-            Log::err("Invalid node handle!");
+            err!("Invalid node handle!");
             return;
         };
 
@@ -1421,7 +1418,7 @@ impl TrackList {
                 }
             }
             Err(e) => {
-                Log::err(format!("Invalid property path {desc:?}. Error: {e:?}!"));
+                err!("Invalid property path {desc:?}. Error: {e:?}!");
             }
         })
     }

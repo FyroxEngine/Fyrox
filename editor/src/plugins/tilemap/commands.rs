@@ -24,9 +24,10 @@ use crate::{
     command::{CommandContext, CommandTrait},
     game_scene::commands::GameSceneContext,
 };
+use fyrox::core::err;
 use fyrox::{
     core::{
-        ImmutableString, algebra::Vector2, color::Color, log::Log, pool::Handle, some_or_continue,
+        ImmutableString, algebra::Vector2, color::Color, pool::Handle, some_or_continue,
         swap_hash_map_entry, uuid::Uuid,
     },
     fxhash::FxHashMap,
@@ -963,7 +964,7 @@ impl MoveBrushTileCommand {
     fn swap(&mut self) {
         let mut brush = self.brush.data_ref();
         let Some(page) = brush.pages.get_mut(&self.page) else {
-            Log::err("Move brush tile on non-existent page.");
+            err!("Move brush tile on non-existent page.");
             return;
         };
         for (i, p) in self.tiles.iter().enumerate() {
@@ -1059,11 +1060,11 @@ impl TransformTilesCommand {
     fn swap(&mut self) {
         let mut tile_set = self.tile_set.data_ref();
         let Some(source) = tile_set.pages.get_mut(&self.page).map(|p| &mut p.source) else {
-            Log::err("Transform tile command on non-existent page.");
+            err!("Transform tile command on non-existent page.");
             return;
         };
         let TileSetPageSource::Freeform(map) = source else {
-            Log::err("Transform tile command on non-freeform tiles.");
+            err!("Transform tile command on non-freeform tiles.");
             return;
         };
         for p in self.tiles.iter() {
@@ -1203,7 +1204,7 @@ impl ModifyAnimationSpeedCommand {
         let Some(TileSetPageSource::Animation(anim)) =
             &mut tile_set.pages.get_mut(&self.page).map(|p| &mut p.source)
         else {
-            Log::err("Modify animation speed on non-animation tile page.");
+            err!("Modify animation speed on non-animation tile page.");
             return;
         };
         std::mem::swap(&mut self.frame_rate, &mut anim.frame_rate);
@@ -1238,7 +1239,7 @@ impl ModifyPageTileSizeCommand {
         let Some(TileSetPageSource::Atlas(mat)) =
             &mut tile_set.pages.get_mut(&self.page).map(|p| &mut p.source)
         else {
-            Log::err("Modify tile size on non-material tile page.");
+            err!("Modify tile size on non-material tile page.");
             return;
         };
         std::mem::swap(&mut self.size, &mut mat.tile_size);
@@ -1273,7 +1274,7 @@ impl ModifyPageMaterialCommand {
         let Some(TileSetPageSource::Atlas(mat)) =
             &mut tile_set.pages.get_mut(&self.page).map(|p| &mut p.source)
         else {
-            Log::err("Modify tile page material on non-material page.");
+            err!("Modify tile page material on non-material page.");
             return;
         };
         std::mem::swap(&mut self.material, &mut mat.material);
@@ -1318,7 +1319,7 @@ impl ModifyPageIconCommand {
         }
         let mut tile_set = self.tile_set.data_ref();
         let Some(page) = &mut tile_set.pages.get_mut(&self.page) else {
-            Log::err("Modify icon of non-existent tile page.");
+            err!("Modify icon of non-existent tile page.");
             self.error = true;
             return;
         };
@@ -1368,7 +1369,7 @@ impl ModifyBrushPageIconCommand {
         }
         let mut brush = self.brush.data_ref();
         let Some(page) = &mut brush.pages.get_mut(&self.page) else {
-            Log::err("Modify icon of non-existent tile page.");
+            err!("Modify icon of non-existent tile page.");
             self.error = true;
             return;
         };

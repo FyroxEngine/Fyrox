@@ -1513,9 +1513,7 @@ impl InspectorContext {
                             container
                         }
                         Err(e) => {
-                            Log::err(format!(
-                                "Unable to create property editor instance: Reason {e:?}"
-                            ));
+                            err!("Unable to create property editor instance: Reason {e:?}");
                             make_simple_property_container(
                                 create_header(ctx, info.display_name, 0.0, None, layer_index),
                                 TextBuilder::new(WidgetBuilder::new().on_row(i).on_column(1))

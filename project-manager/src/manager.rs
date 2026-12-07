@@ -24,6 +24,7 @@ use crate::{
     upgrade::UpgradeTool,
     utils::{self, is_production_ready},
 };
+use fyrox::core::err;
 use fyrox::gui::load_image;
 use fyrox::{
     core::{
@@ -866,7 +867,7 @@ impl ProjectManager {
 
                         *process = Some(new_process);
                     }
-                    Err(e) => Log::err(format!("Failed to enter build mode: {e:?}")),
+                    Err(e) => err!("Failed to enter build mode: {e:?}"),
                 }
             } else {
                 Log::warn("Empty build command queue!");
@@ -883,7 +884,7 @@ impl ProjectManager {
                         let err_code = 101;
                         let code = status.code().unwrap_or(err_code);
                         if code == err_code {
-                            Log::err("Failed to build the game!");
+                            err!("Failed to build the game!");
                             self.mode = Mode::Normal;
                         } else if queue.is_empty() {
                             if let Some(build_window) = self.build_window.take() {
@@ -899,7 +900,7 @@ impl ProjectManager {
                         }
                     }
                 }
-                Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                Err(err) => err!("Failed to wait for game process: {err:?}"),
             }
         }
     }
@@ -933,17 +934,17 @@ impl ProjectManager {
         let metadata = match utils::read_crate_metadata(&manifest_path) {
             Ok(metadata) => metadata,
             Err(err) => {
-                Log::err(format!(
+                err!(
                     "Failed to read manifest at {}: {}",
                     manifest_path.display(),
                     err
-                ));
+                );
                 return;
             }
         };
 
         if !utils::has_fyrox_in_deps(&metadata) {
-            Log::err(format!("{manifest_path:?} is not a Fyrox project."));
+            err!("{manifest_path:?} is not a Fyrox project.");
             return;
         }
 
@@ -959,9 +960,7 @@ impl ProjectManager {
             });
             self.refresh(ui);
         } else {
-            Log::err(format!(
-                "{manifest_path:?} does not contain a game package!"
-            ));
+            err!("{manifest_path:?} does not contain a game package!");
         }
     }
 
@@ -1156,9 +1155,7 @@ impl ProjectManager {
 
         let mut command = open_ide_command.make_command();
         if let Err(err) = command.spawn() {
-            Log::err(format!(
-                "Unable to open the IDE using {open_ide_command} command. Reason: {err:?}"
-            ));
+            err!("Unable to open the IDE using {open_ide_command} command. Reason: {err:?}");
 
             self.on_open_settings_click(ui);
         }

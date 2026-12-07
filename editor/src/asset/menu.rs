@@ -55,6 +55,7 @@ use crate::{
     message::MessageSender,
     utils,
 };
+use fyrox::core::err;
 use fyrox::gui::menu;
 use std::{
     fs::File,
@@ -430,10 +431,10 @@ impl AssetItemContextMenu {
                                         Log::verify(result);
                                         sender.send(Message::ShowInAssetBrowser(final_copy_path));
                                     }
-                                    Err(err) => Log::err(format!(
+                                    Err(err) => err!(
                                         "Failed to create a file for resource at path {final_copy_path:?}. \
                                                 Reason: {err}",
-                                    )),
+                                    ),
                                 }
                             } else if let Some(data) = built_in.resource.lock().state.data_mut() {
                                 let loaders = engine.resource_manager.state().loaders.clone();

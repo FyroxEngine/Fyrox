@@ -21,7 +21,7 @@
 use crate::{
     DropdownListBuilder,
     fyrox::{
-        core::{log::Log, pool::Handle, reflect::prelude::*, visitor::prelude::*},
+        core::{pool::Handle, reflect::prelude::*, visitor::prelude::*},
         engine::SerializationContext,
         graph::SceneGraph,
         gui::{
@@ -51,6 +51,7 @@ use crate::{
     settings::general::ScriptEditor,
 };
 
+use fyrox::core::err;
 use std::{
     any::TypeId,
     cell::Cell,
@@ -164,9 +165,7 @@ impl Control for ScriptPropertyEditor {
                     };
 
                     if let Err(e) = open_result {
-                        Log::err(format!(
-                            "Error opening script {script_full_path} in external editor: {e}"
-                        ))
+                        err!("Error opening script {script_full_path} in external editor: {e}")
                     }
                 }
             }

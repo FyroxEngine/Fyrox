@@ -23,13 +23,14 @@ use crate::{
     HorizontalAlignment, Thickness, UiNode, UserInterface, VerticalAlignment,
     brush::Brush,
     core::{
-        algebra::Vector2, color::Color, log::Log, math::Rect, reflect::prelude::*,
+        algebra::Vector2, color::Color, math::Rect, reflect::prelude::*,
         variable::InheritableVariable, visitor::prelude::*,
     },
     font::{BUILT_IN_FONT, Font, FontGlyph, FontHeight, FontResource},
     style::StyledProperty,
 };
 use fxhash::FxHashMap;
+use fyrox_core::err;
 use fyrox_core::pool::Handle;
 use fyrox_graph::SceneGraph;
 use fyrox_resource::state::{LoadError, ResourceState};
@@ -971,11 +972,11 @@ impl FormattedText {
         lines.clear();
         // Fail early if any font is not available.
         if !self.are_fonts_loaded() {
-            Log::err(format!(
+            err!(
                 "Unable to measure text due to unloaded fonts. {:?}.\n{}",
                 self.text(),
                 self.font_loading_summary(),
-            ));
+            );
             return Vector2::default();
         }
         let constraint = Vector2::new(

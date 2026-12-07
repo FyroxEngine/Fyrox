@@ -97,6 +97,7 @@ use crate::{
     world::selection::GraphSelection,
 };
 use camera::{CameraController, PickingOptions};
+use fyrox::core::{err, info};
 use fyrox::{
     core::{ok_or_continue, some_or_return},
     gui::clipboard::ClipboardContainer,
@@ -452,14 +453,12 @@ impl GameScene {
 
             let mut visitor = Visitor::new();
             match dest_scene.save("Scene", &mut visitor) {
-                Err(e) => Log::err(format!("Failed to save selection as prefab! Reason: {e:?}")),
+                Err(e) => err!("Failed to save selection as prefab! Reason: {e:?}"),
                 Ok(_) => {
                     if let Err(e) = visitor.save_ascii_to_file(path) {
-                        Log::err(format!("Failed to save selection as prefab! Reason: {e:?}"));
+                        err!("Failed to save selection as prefab! Reason: {e:?}");
                     } else {
-                        Log::info(format!(
-                            "Selection was successfully saved as prefab to {path:?}!"
-                        ))
+                        info!("Selection was successfully saved as prefab to {path:?}!")
                     }
                 }
             }

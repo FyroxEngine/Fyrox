@@ -39,6 +39,7 @@ use crate::{
     game_scene::Selection,
     world::create::EntityCreatorMode,
 };
+use fyrox::core::err;
 use std::{path::PathBuf, sync::mpsc::Sender, sync::mpsc::channel};
 
 #[derive(Debug)]
@@ -185,7 +186,7 @@ impl MessageSender {
     pub fn do_command_group_with_inheritance(&self, group: Vec<Command>, args: &PropertyChanged) {
         if group.is_empty() {
             if !args.is_inheritable() {
-                Log::err(format!("Failed to handle a property {}", args.path()))
+                err!("Failed to handle a property {}", args.path())
             }
         } else {
             self.do_command_group(group);

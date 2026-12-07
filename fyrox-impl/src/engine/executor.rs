@@ -39,6 +39,7 @@ use crate::{
     window::WindowAttributes,
 };
 use clap::Parser;
+use fyrox_core::err;
 use fyrox_core::pool::Handle;
 use fyrox_resource::io::FsResourceIo;
 use fyrox_ui::constructor::new_widget_constructor_container;
@@ -227,7 +228,7 @@ impl Executor {
                         engine.resource_manager.state().set_watcher(Some(watcher));
                     }
                     Err(e) => {
-                        Log::err(format!("Unable to create resource watcher. Reason {e:?}"));
+                        err!("Unable to create resource watcher. Reason {e:?}");
                     }
                 }
             }

@@ -48,6 +48,7 @@ use crate::{
     message::MessageSender,
     plugins::absm::command::fetch_machine,
 };
+use fyrox::core::err;
 use fyrox::gui::Thickness;
 use fyrox::gui::inspector::Inspector;
 use fyrox::gui::window::Window;
@@ -140,7 +141,7 @@ impl ParameterPanel {
             Default::default(),
         ) {
             for error in sync_errors {
-                Log::err(format!("Failed to sync property. Reason: {error:?}"))
+                err!("Failed to sync property. Reason: {error:?}")
             }
         }
     }

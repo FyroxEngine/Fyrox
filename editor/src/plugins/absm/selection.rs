@@ -23,7 +23,6 @@ use crate::scene::controller::SceneController;
 use crate::{
     command::{Command, SetPropertyCommand, make_command},
     fyrox::{
-        core::log::Log,
         core::pool::ErasedHandle,
         core::pool::Handle,
         core::reflect::prelude::*,
@@ -41,6 +40,7 @@ use crate::{
     plugins::absm::command::fetch_machine,
     ui_scene::UiScene,
 };
+use fyrox::core::err;
 use std::fmt::{Debug, Formatter};
 use std::ops::Deref;
 
@@ -240,7 +240,7 @@ impl<N: Reflect> SelectionContainer for AbsmSelection<N> {
 
         if group.is_empty() {
             if !args.is_inheritable() {
-                Log::err(format!("Failed to handle a property {}", args.path()))
+                err!("Failed to handle a property {}", args.path())
             }
         } else {
             sender.do_command_group(group);

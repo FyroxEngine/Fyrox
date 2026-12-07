@@ -38,6 +38,7 @@ use crate::{
     plugin::{Plugin, PluginContainer},
     scene::{Scene, base::NodeScriptMessage, node::Node},
 };
+use fyrox_core::err;
 use fyrox_core::pool::ObjectOrVariant;
 use fyrox_core::reflect::{FieldMetadata, TypeInfo};
 pub use fyrox_core_derive::ScriptMessagePayload;
@@ -150,7 +151,7 @@ impl ScriptMessageSender {
     /// Send a generic script message.
     pub fn send(&self, message: ScriptMessage) {
         if self.sender.send(message).is_err() {
-            Log::err("Failed to send script message, it means the scene is already deleted!");
+            err!("Failed to send script message, it means the scene is already deleted!");
         }
     }
 

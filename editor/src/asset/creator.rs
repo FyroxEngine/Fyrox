@@ -43,6 +43,7 @@ use crate::{
     },
     message::MessageSender,
 };
+use fyrox::core::err;
 use fyrox::core::uuid::Uuid;
 use fyrox::gui::button::Button;
 use fyrox::gui::list_view::ListView;
@@ -247,7 +248,7 @@ impl ResourceCreator {
 
                             asset_added = true;
                         }
-                        Err(e) => Log::err(format!("Unable to create a resource. Reason: {e:?}")),
+                        Err(e) => err!("Unable to create a resource. Reason: {e:?}"),
                     }
                 }
             }

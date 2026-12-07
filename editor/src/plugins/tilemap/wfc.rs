@@ -22,6 +22,7 @@ use std::hash::Hash;
 
 use super::*;
 use crate::command::{Command, CommandContext, CommandGroup, CommandTrait};
+use fyrox::core::err;
 use fyrox::gui::check_box::CheckBox;
 use fyrox::gui::numeric::NumericUpDown;
 use fyrox::gui::stack_panel::StackPanel;
@@ -749,7 +750,7 @@ impl BrushMacro for WfcMacro {
                 )
                 .is_err()
         {
-            Log::err("WFC failed while constraining edges.");
+            err!("WFC failed while constraining edges.");
             return None;
         }
         Some(Command::new(WaveFunctionTaskCommand::new(
@@ -1156,7 +1157,7 @@ impl CommandTrait for WaveFunctionTaskCommand {
         {
             Ok(_) => (),
             Err(_) => {
-                Log::err("WFC thread failed to start.");
+                err!("WFC thread failed to start.");
             }
         }
     }
@@ -1209,6 +1210,6 @@ fn run_wfc(
         }
         write_propagator_to_tile_data(&task_data.constraint, &task_data.working_propagator, &data);
     }
-    Log::err(format!("WFC failed after {max_attempts} attempts"));
+    err!("WFC failed after {max_attempts} attempts");
     task_data.safe_lock().state = WfcTaskState::Finished;
 }
