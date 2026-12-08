@@ -50,10 +50,6 @@ pub struct GeneralSettings {
     /// Defines whether the editor checks for references to an object that is about to be deleted or not.
     pub show_node_removal_dialog: bool,
 
-    /// When set, suspends the editor execution if its main window is unfocused. Use this option to reduce \
-    /// CPU/GPU resources consumption when you don't need the editor to run in the background.
-    pub suspend_unfocused_editor: bool,
-
     /// When set, suspends the editor will update and render itself on every frame. By default, this
     /// option is disabled.
     pub keep_editor_active: bool,
@@ -123,7 +119,6 @@ impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
             show_node_removal_dialog: true,
-            suspend_unfocused_editor: true,
             keep_editor_active: false,
             script_editor: ScriptEditor::SystemDefault,
             max_history_entries: 512,
