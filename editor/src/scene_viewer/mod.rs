@@ -47,7 +47,7 @@ use crate::{
             stack_panel::{StackPanel, StackPanelBuilder},
             style::{Style, resource::StyleResourceExt},
             tab_control::{TabControl, TabControlBuilder, TabControlMessage, TabDefinition},
-            text::{Text, TextBuilder, TextMessage},
+            text::{TextBuilder, TextMessage},
             utils::{
                 ImageButtonBuilder, make_dropdown_list_option, make_dropdown_list_option_universal,
                 make_dropdown_list_option_with_height, make_simple_tooltip,
@@ -273,7 +273,7 @@ pub struct SceneViewer {
     sender: MessageSender,
     interaction_mode_panel: Handle<StackPanel>,
     contextual_actions: Handle<StackPanel>,
-    no_scene_reminder: Handle<Text>,
+    no_scene_reminder: Handle<Border>,
     tab_control: Handle<TabControl>,
     scene_gizmo: SceneGizmo,
     scene_gizmo_image: Handle<Image>,
@@ -470,15 +470,22 @@ impl SceneViewer {
         .add_row(Row::stretch())
         .build(ctx);
 
-        let no_scene_reminder = TextBuilder::new(
+        let no_scene_reminder = BorderBuilder::new(
             WidgetBuilder::new()
+                .with_background(ctx.style.property(Style::BRUSH_DARK))
                 .with_hit_test_visibility(false)
-                .with_foreground(ctx.style.property(Style::BRUSH_DARKEST)),
+                .with_child(
+                    TextBuilder::new(WidgetBuilder::new())
+                        .with_text(
+                            "No scene loaded. Create a new scene \
+                    (File -> New Scene) or load existing (File -> Load Scene)",
+                        )
+                        .with_vertical_text_alignment(VerticalAlignment::Center)
+                        .with_horizontal_text_alignment(HorizontalAlignment::Center)
+                        .with_wrap(WrapMode::Word)
+                        .build(ctx),
+                ),
         )
-        .with_text("No scene loaded. Create a new scene (File -> New Scene) or load existing (File -> Load Scene)")
-        .with_vertical_text_alignment(VerticalAlignment::Center)
-        .with_horizontal_text_alignment(HorizontalAlignment::Center)
-        .with_wrap(WrapMode::Word)
         .build(ctx);
 
         let scene_gizmo_image = ImageBuilder::new(
