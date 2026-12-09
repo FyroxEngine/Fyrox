@@ -74,6 +74,7 @@ use crate::{
     ui_scene::UiScene,
     utils::window_content,
 };
+use fyrox::gui::{HorizontalAlignment, VerticalAlignment};
 use std::{any::Any, sync::Arc, sync::mpsc::Sender};
 
 pub mod editors;
@@ -175,6 +176,7 @@ pub struct InspectorPlugin {
     expand_all: Handle<Button>,
     type_editors: Vec<TypeEditorContainer>,
     scroll_viewer: Handle<ScrollViewer>,
+    select_something_text: Handle<Text>,
 }
 
 fn fetch_available_animations(
@@ -322,47 +324,62 @@ impl InspectorPlugin {
             .with_tab_index(Some(0))
             .build_button(ctx);
 
+        let select_something_text = TextBuilder::new(WidgetBuilder::new().on_row(0))
+            .with_vertical_text_alignment(VerticalAlignment::Center)
+            .with_horizontal_text_alignment(HorizontalAlignment::Center)
+            .with_text("Select something to edit.")
+            .build(ctx);
+
         let scroll_viewer;
+        let content = GridBuilder::new(
+            WidgetBuilder::new()
+                .with_child(warning_text)
+                .with_child(
+                    GridBuilder::new(
+                        WidgetBuilder::new()
+                            .on_row(1)
+                            .with_child(type_name_text)
+                            .with_child(docs_button),
+                    )
+                    .add_row(Row::auto())
+                    .add_column(Column::stretch())
+                    .add_column(Column::auto())
+                    .build(ctx),
+                )
+                .with_child(navigation_block)
+                .with_child(head)
+                .with_child({
+                    scroll_viewer = ScrollViewerBuilder::new(
+                        WidgetBuilder::new().with_id(Self::SCROLL_VIEWER).on_row(4),
+                    )
+                    .with_content(inspector)
+                    .build(ctx);
+                    scroll_viewer
+                })
+                .with_child(footer),
+        )
+        .add_row(Row::auto())
+        .add_row(Row::auto())
+        .add_row(Row::auto())
+        .add_row(Row::auto())
+        .add_row(Row::stretch())
+        .add_row(Row::auto())
+        .add_column(Column::stretch())
+        .build(ctx);
+
+        let content = GridBuilder::new(
+            WidgetBuilder::new()
+                .with_child(content)
+                .with_child(select_something_text),
+        )
+        .add_row(Row::stretch())
+        .add_column(Column::stretch())
+        .build(ctx);
+
         let window = WindowBuilder::new(WidgetBuilder::new().with_name("Inspector"))
             .with_title(WindowTitle::text("Inspector"))
             .with_tab_label("Inspector")
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_child(warning_text)
-                        .with_child(
-                            GridBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(1)
-                                    .with_child(type_name_text)
-                                    .with_child(docs_button),
-                            )
-                            .add_row(Row::auto())
-                            .add_column(Column::stretch())
-                            .add_column(Column::auto())
-                            .build(ctx),
-                        )
-                        .with_child(navigation_block)
-                        .with_child(head)
-                        .with_child({
-                            scroll_viewer = ScrollViewerBuilder::new(
-                                WidgetBuilder::new().with_id(Self::SCROLL_VIEWER).on_row(4),
-                            )
-                            .with_content(inspector)
-                            .build(ctx);
-                            scroll_viewer
-                        })
-                        .with_child(footer),
-                )
-                .add_row(Row::auto())
-                .add_row(Row::auto())
-                .add_row(Row::auto())
-                .add_row(Row::auto())
-                .add_row(Row::stretch())
-                .add_row(Row::auto())
-                .add_column(Column::stretch())
-                .build(ctx),
-            )
+            .with_content(content)
             .build(ctx);
 
         let type_editors = vec![
@@ -385,6 +402,7 @@ impl InspectorPlugin {
             search_bar,
             type_editors,
             scroll_viewer,
+            select_something_text,
         }
     }
 
@@ -501,6 +519,10 @@ impl InspectorPlugin {
                 self.docs_button.to_base(),
             ],
             WidgetMessage::Visibility(visibility),
+        );
+        ui.send(
+            self.select_something_text,
+            WidgetMessage::Visibility(!visibility),
         );
     }
 
