@@ -39,7 +39,6 @@ use crate::{
     window::WindowAttributes,
 };
 use clap::Parser;
-use fyrox_core::err;
 use fyrox_core::pool::Handle;
 use fyrox_resource::io::FsResourceIo;
 use fyrox_ui::constructor::new_widget_constructor_container;
@@ -221,6 +220,7 @@ impl Executor {
         if self.resource_hot_reloading {
             #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             {
+                use crate::core::err;
                 use crate::core::watcher::FileSystemWatcher;
                 use std::time::Duration;
                 match FileSystemWatcher::new(".", Duration::from_secs(1)) {
