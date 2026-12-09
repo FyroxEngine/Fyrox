@@ -18,11 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::plugins::doc::ShowDocumentation;
-use crate::plugins::inspector::type_editor::{InspectorTypeEditorContext, ResourceTypeEditor};
-use crate::scene::controller::SceneController;
-use crate::settings::Settings;
-use crate::settings::general::ScriptEditor;
 use crate::{
     Editor, Message, WidgetMessage, WrapMode,
     asset::preview::cache::IconRequest,
@@ -49,7 +44,7 @@ use crate::{
                 editors::PropertyEditorDefinitionContainer,
             },
             message::{MessageDirection, UiMessage},
-            scroll_viewer::ScrollViewerBuilder,
+            scroll_viewer::{ScrollViewer, ScrollViewerBuilder, ScrollViewerMessage},
             searchbar::{SearchBar, SearchBarBuilder, SearchBarMessage},
             stack_panel::{StackPanel, StackPanelBuilder},
             style::{Style, resource::StyleResourceExt},
@@ -59,19 +54,26 @@ use crate::{
             widget::WidgetBuilder,
             window::{Window, WindowBuilder, WindowTitle},
         },
+        material::Material,
+        resource::model::Model,
         scene::{self, SceneContainer, graph::Graph, node::Node},
     },
     game_scene::{EntityInfo, GameScene, Selection},
     load_image,
     message::MessageSender,
     plugin::EditorPlugin,
-    plugins::{absm::animation_container_ref, inspector::type_editor::InspectorTypeEditor},
+    plugins::{
+        absm::animation_container_ref,
+        doc::ShowDocumentation,
+        inspector::type_editor::{
+            InspectorTypeEditor, InspectorTypeEditorContext, ResourceTypeEditor,
+        },
+    },
+    scene::controller::SceneController,
+    settings::{Settings, general::ScriptEditor},
     ui_scene::UiScene,
     utils::window_content,
 };
-use fyrox::gui::scroll_viewer::{ScrollViewer, ScrollViewerMessage};
-use fyrox::material::Material;
-use fyrox::resource::model::Model;
 use std::{any::Any, sync::Arc, sync::mpsc::Sender};
 
 pub mod editors;
@@ -489,6 +491,19 @@ impl InspectorPlugin {
         }
     }
 
+    fn set_controls_visibility(&self, visibility: bool, ui: &UserInterface) {
+        ui.broadcast(
+            [
+                self.type_name_text.to_base(),
+                self.search_bar.to_base(),
+                self.collapse_all.to_base(),
+                self.expand_all.to_base(),
+                self.docs_button.to_base(),
+            ],
+            WidgetMessage::Visibility(visibility),
+        );
+    }
+
     fn clear(&self, ui: &UserInterface) {
         ui.send(
             self.inspector,
@@ -575,6 +590,7 @@ impl EditorPlugin for InspectorPlugin {
         if need_clear {
             self.clear(ui);
         }
+        self.set_controls_visibility(!need_clear, ui);
     }
 
     fn on_mode_changed(&mut self, editor: &mut Editor) {
@@ -743,9 +759,7 @@ impl EditorPlugin for InspectorPlugin {
             }
         }
 
-        if let Some(InspectorMessage::PropertyChanged(args)) =
-            message.data_from::<InspectorMessage>(self.inspector)
-        {
+        if let Some(InspectorMessage::PropertyChanged(args)) = message.data_from(self.inspector) {
             entry.selection.on_property_changed(
                 &mut *entry.controller,
                 args,
