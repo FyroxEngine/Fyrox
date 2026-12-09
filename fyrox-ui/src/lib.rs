@@ -2197,6 +2197,16 @@ impl UserInterface {
         }
     }
 
+    pub fn broadcast<T: MessageData + Clone>(
+        &self,
+        handles: impl IntoIterator<Item = Handle<UiNode>>,
+        payload: T,
+    ) {
+        for handle in handles {
+            self.send(handle, payload.clone())
+        }
+    }
+
     pub fn send_sync_many<const N: usize, T: MessageData>(
         &self,
         handle: Handle<impl ObjectOrVariant<UiNode>>,
