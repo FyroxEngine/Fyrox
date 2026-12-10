@@ -860,18 +860,19 @@ impl AssetBrowser {
             && !message.handled()
             && let MouseButton::Back = *button
         {
-            let mut parent_folder = self
-                .current_path
-                .parent()
-                .map(|p| p.to_path_buf())
-                .unwrap_or_else(|| PathBuf::from("./"));
-            if parent_folder == Path::new("") {
-                parent_folder = PathBuf::from("./");
+            let registry_folder = engine
+                .resource_manager
+                .registry_folder()
+                .canonicalize()
+                .unwrap_or_default();
+            let current_path = self.current_path.canonicalize().unwrap_or_default();
+            if let Ok(relative_path) = current_path.strip_prefix(registry_folder)
+                && !relative_path.is_empty()
+                && let Some(parent_folder) = current_path.parent()
+            {
+                self.set_path(parent_folder, ui, &engine.resource_manager);
+                message.set_handled(true);
             }
-
-            self.set_path(&parent_folder, ui, &engine.resource_manager);
-
-            message.set_handled(true);
         }
     }
 

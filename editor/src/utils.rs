@@ -37,7 +37,6 @@ use crate::{
     load_image,
 };
 use fyrox::core::err;
-use fyrox::core::log::Log;
 use fyrox::core::pool::ObjectOrVariant;
 use fyrox::core::uuid::{Uuid, uuid};
 use fyrox::gui::button::Button;
@@ -185,6 +184,7 @@ pub fn show_in_explorer<P: AsRef<Path>>(path: P) {
     #[cfg(target_os = "windows")]
     {
         use std::process::Command;
+        use fyrox::core::log::Log;
 
         fn execute_command(command: &mut Command) {
             match command.spawn() {
