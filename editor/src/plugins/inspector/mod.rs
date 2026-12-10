@@ -556,6 +556,7 @@ impl EditorPlugin for InspectorPlugin {
         let entry = editor.scenes.current_scene_entry_mut();
 
         let mut need_clear = true;
+        let mut controls_active = false;
 
         ui.send(
             self.warning_text,
@@ -596,6 +597,7 @@ impl EditorPlugin for InspectorPlugin {
                             );
 
                             need_clear = false;
+                            controls_active = true;
                         } else {
                             print_errors(&errors);
                         }
@@ -605,6 +607,8 @@ impl EditorPlugin for InspectorPlugin {
                     for widget in [self.inspector.to_base::<UiNode>(), self.head.to_base()] {
                         ui.send(widget, WidgetMessage::Enabled(!read_only));
                     }
+                } else {
+                    controls_active = true;
                 }
             },
         );
@@ -612,7 +616,7 @@ impl EditorPlugin for InspectorPlugin {
         if need_clear {
             self.clear(ui);
         }
-        self.set_controls_visibility(!need_clear, ui);
+        self.set_controls_visibility(controls_active, ui);
     }
 
     fn on_mode_changed(&mut self, editor: &mut Editor) {
