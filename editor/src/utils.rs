@@ -183,8 +183,8 @@ pub fn show_in_explorer<P: AsRef<Path>>(path: P) {
     // opener crate is bugged on Windows, so using explorer's command directly.
     #[cfg(target_os = "windows")]
     {
-        use std::process::Command;
         use fyrox::core::log::Log;
+        use std::process::Command;
 
         fn execute_command(command: &mut Command) {
             match command.spawn() {
