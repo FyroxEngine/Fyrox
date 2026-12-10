@@ -34,14 +34,15 @@ use crate::{
         engine::SerializationContext,
         graph::SceneGraph,
         gui::{
-            self, BuildContext, Thickness, UiNode, UserInterface,
+            self, BuildContext, HorizontalAlignment, Thickness, UiNode, UserInterface,
+            VerticalAlignment,
             border::BorderBuilder,
             button::{Button, ButtonMessage},
             grid::{Column, GridBuilder, Row},
             inspector::{
-                InspectorBuilder, InspectorContext, InspectorContextArgs, InspectorEnvironment,
-                InspectorEnvironmentContainer, InspectorError, InspectorMessage,
-                editors::PropertyEditorDefinitionContainer,
+                Inspector, InspectorBuilder, InspectorContext, InspectorContextArgs,
+                InspectorEnvironment, InspectorEnvironmentContainer, InspectorError,
+                InspectorMessage, PropertyChanged, editors::PropertyEditorDefinitionContainer,
             },
             message::{MessageDirection, UiMessage},
             scroll_viewer::{ScrollViewer, ScrollViewerBuilder, ScrollViewerMessage},
@@ -74,7 +75,6 @@ use crate::{
     ui_scene::UiScene,
     utils::window_content,
 };
-use fyrox::gui::{HorizontalAlignment, VerticalAlignment};
 use std::{any::Any, sync::Arc, sync::mpsc::Sender};
 
 pub mod editors;
@@ -164,7 +164,7 @@ impl TypeEditorContainer {
 
 pub struct InspectorPlugin {
     pub(crate) window: Handle<Window>,
-    pub inspector: Handle<fyrox::gui::inspector::Inspector>,
+    pub inspector: Handle<Inspector>,
     pub head: Handle<StackPanel>,
     pub footer: Handle<UiNode>,
     search_bar: Handle<SearchBar>,
@@ -477,7 +477,7 @@ impl InspectorPlugin {
             name: &str,
             ui: &UserInterface,
         ) -> Handle<UiNode> {
-            let Ok(inspector) = &ui.try_get_of_type::<gui::inspector::Inspector>(from) else {
+            let Ok(inspector) = &ui.try_get_of_type::<Inspector>(from) else {
                 return Handle::NONE;
             };
             for prop in inspector.context.entries.iter() {
@@ -485,7 +485,7 @@ impl InspectorPlugin {
                     return prop.property_editor;
                 } else {
                     if let Some((h, _)) =
-                        ui.find_from_root(&mut |v| v.cast::<gui::inspector::Inspector>().is_some())
+                        ui.find_from_root(&mut |v| v.cast::<Inspector>().is_some())
                     {
                         let editor = find_property_editor_recursive(h, name, ui);
                         if editor.is_some() {
@@ -547,6 +547,163 @@ impl InspectorPlugin {
     fn has_type_editor(&mut self, entity_info: EntityInfo) -> bool {
         self.type_editor(entity_info).is_some()
     }
+
+    fn handle_ui_message_by_type_editors(&mut self, message: &mut UiMessage, editor: &mut Editor) {
+        let entry = editor.scenes.current_scene_entry_mut();
+        let ui = editor.engine.user_interfaces.first_mut();
+        for type_editor in self.type_editors.iter_mut() {
+            if type_editor.editor.is_none() {
+                continue;
+            }
+            entry.selection.first_selected_entity(
+                &*entry.controller,
+                &editor.engine.scenes,
+                &mut |entity_info| {
+                    type_editor.type_editor.on_ui_message(
+                        message,
+                        InspectorTypeEditorContext {
+                            entity_info,
+                            ui,
+                            resource_manager: &editor.engine.resource_manager,
+                            message_sender: &editor.message_sender,
+                        },
+                    );
+                },
+            );
+        }
+    }
+
+    fn on_copy_value_clicked(&self, editor: &mut Editor, path: &str) {
+        let entry = editor.scenes.current_scene_entry_mut();
+        entry.selection.first_selected_entity(
+            &*entry.controller,
+            &editor.engine.scenes,
+            &mut |entity_info| {
+                entity_info
+                    .entity
+                    .resolve_path(path, &mut |result| match result {
+                        Ok(result) => {
+                            editor.clipboard.replace_content(result.try_clone_box());
+                        }
+                        Err(err) => {
+                            err!(
+                                "Failed to resolve property on attempt to \
+                                                copy value at path {path}. Reason: {err:?}"
+                            );
+                        }
+                    });
+            },
+        );
+    }
+
+    fn on_paste_value_clicked(&self, editor: &mut Editor, dest: &str) {
+        if let Some(value) = editor.clipboard.content_ref_raw() {
+            editor
+                .scenes
+                .current_scene_entry_mut()
+                .selection
+                .paste_property(dest, value, &editor.message_sender);
+        }
+    }
+
+    fn on_property_context_menu_opened(
+        &self,
+        message: &UiMessage,
+        editor: &mut Editor,
+        path: &str,
+    ) {
+        let entry = editor.scenes.current_scene_entry_mut();
+
+        let mut can_paste = false;
+        let mut can_clone = false;
+
+        // TODO: This could work incorrectly in case of multiselection of objects
+        // of different types.
+        entry.selection.first_selected_entity(
+            &*entry.controller,
+            &editor.engine.scenes,
+            &mut |entity_info| {
+                entity_info
+                    .entity
+                    .resolve_path(path, &mut |result| match result {
+                        Ok(property) => {
+                            can_clone = property.try_clone_box().is_some();
+
+                            if let Some(value) = editor.clipboard.content_ref_raw() {
+                                can_paste = property.type_id() == value.type_id();
+                            }
+                        }
+                        Err(err) => {
+                            err!(
+                                "Failed to resolve property on attempt to fetch \
+                                                status at path {path}. Reason: {err:?}"
+                            );
+                        }
+                    });
+            },
+        );
+
+        editor.engine.user_interfaces.first().send(
+            message.destination(),
+            InspectorMessage::PropertyContextMenuStatus {
+                can_clone,
+                can_paste,
+            },
+        )
+    }
+
+    fn on_property_changed(&self, editor: &mut Editor, args: &PropertyChanged) {
+        let entry = editor.scenes.current_scene_entry_mut();
+        entry.selection.on_property_changed(
+            &mut *entry.controller,
+            args,
+            &mut editor.engine,
+            &editor.message_sender,
+        );
+    }
+
+    fn on_inspector_message(
+        &mut self,
+        msg: &InspectorMessage,
+        message: &UiMessage,
+        editor: &mut Editor,
+    ) {
+        fn is_sub_inspector_message(
+            inspector: Handle<Inspector>,
+            ui: &UserInterface,
+            message: &UiMessage,
+        ) -> bool {
+            let src = message.destination();
+            ui.try_get(src)
+                .is_ok_and(|src_node| src_node.cast::<Inspector>().is_some())
+                && ui.is_node_child_of(src, inspector)
+        }
+
+        let is_from_inspector = message.destination() == self.inspector;
+        let is_from_subinspector = is_sub_inspector_message(
+            self.inspector,
+            editor.engine.user_interfaces.first(),
+            message,
+        );
+
+        match msg {
+            InspectorMessage::PropertyChanged(args) if is_from_inspector => {
+                self.on_property_changed(editor, args);
+            }
+            InspectorMessage::CopyValue { path } if is_from_inspector || is_from_subinspector => {
+                self.on_copy_value_clicked(editor, path);
+            }
+            InspectorMessage::PasteValue { dest } if is_from_inspector || is_from_subinspector => {
+                self.on_paste_value_clicked(editor, dest);
+            }
+            InspectorMessage::PropertyContextMenuOpened { path }
+                if is_from_inspector || is_from_subinspector =>
+            {
+                self.on_property_context_menu_opened(message, editor, path);
+            }
+            _ => (),
+        }
+    }
 }
 
 impl EditorPlugin for InspectorPlugin {
@@ -603,6 +760,7 @@ impl EditorPlugin for InspectorPlugin {
                         }
                     } else {
                         need_clear = false;
+                        controls_active = true;
                     }
                     for widget in [self.inspector.to_base::<UiNode>(), self.head.to_base()] {
                         ui.send(widget, WidgetMessage::Enabled(!read_only));
@@ -667,146 +825,26 @@ impl EditorPlugin for InspectorPlugin {
     }
 
     fn on_ui_message(&mut self, message: &mut UiMessage, editor: &mut Editor) {
-        let entry = editor.scenes.current_scene_entry_mut();
-
-        let ui = editor.engine.user_interfaces.first_mut();
-        for type_editor in self.type_editors.iter_mut() {
-            if type_editor.editor.is_some() {
-                entry.selection.first_selected_entity(
-                    &*entry.controller,
-                    &editor.engine.scenes,
-                    &mut |entity_info| {
-                        type_editor.type_editor.on_ui_message(
-                            message,
-                            InspectorTypeEditorContext {
-                                entity_info,
-                                ui,
-                                resource_manager: &editor.engine.resource_manager,
-                                message_sender: &editor.message_sender,
-                            },
-                        );
-                    },
-                );
-            }
-        }
-
-        fn is_sub_inspector_message(
-            inspector: Handle<fyrox::gui::inspector::Inspector>,
-            ui: &UserInterface,
-            message: &UiMessage,
-        ) -> bool {
-            let src = message.destination();
-            if !ui
-                .try_get(src)
-                .is_ok_and(|n| n.cast::<fyrox::gui::inspector::Inspector>().is_some())
-            {
-                return false;
-            }
-            ui.is_node_child_of(message.destination(), inspector)
-        }
+        self.handle_ui_message_by_type_editors(message, editor);
 
         if let Some(msg) = message.data::<InspectorMessage>()
             && message.direction() == MessageDirection::FromWidget
-            && (message.destination() == self.inspector
-                || is_sub_inspector_message(
-                    self.inspector,
-                    editor.engine.user_interfaces.first(),
-                    message,
-                ))
         {
-            match msg {
-                InspectorMessage::CopyValue { path } => {
-                    entry.selection.first_selected_entity(
-                        &*entry.controller,
-                        &editor.engine.scenes,
-                        &mut |entity_info| {
-                            entity_info
-                                .entity
-                                .resolve_path(path, &mut |result| match result {
-                                    Ok(result) => {
-                                        editor.clipboard.replace_content(result.try_clone_box());
-                                    }
-                                    Err(err) => {
-                                        err!(
-                                            "Failed to resolve property on attempt to \
-                                                copy value at path {path}. Reason: {err:?}"
-                                        );
-                                    }
-                                });
-                        },
-                    );
-                }
-                InspectorMessage::PasteValue { dest } => {
-                    if let Some(value) = editor.clipboard.content_ref_raw() {
-                        entry
-                            .selection
-                            .paste_property(dest, value, &editor.message_sender);
-                    }
-                }
-                InspectorMessage::PropertyContextMenuOpened { path } => {
-                    let mut can_paste = false;
-                    let mut can_clone = false;
-
-                    // TODO: This could work incorrectly in case of multiselection of objects
-                    // of different types.
-                    entry.selection.first_selected_entity(
-                        &*entry.controller,
-                        &editor.engine.scenes,
-                        &mut |entity_info| {
-                            entity_info
-                                .entity
-                                .resolve_path(path, &mut |result| match result {
-                                    Ok(property) => {
-                                        can_clone = property.try_clone_box().is_some();
-
-                                        if let Some(value) = editor.clipboard.content_ref_raw() {
-                                            can_paste = property.type_id() == value.type_id();
-                                        }
-                                    }
-                                    Err(err) => {
-                                        err!(
-                                            "Failed to resolve property on attempt to fetch \
-                                                status at path {path}. Reason: {err:?}"
-                                        );
-                                    }
-                                });
-                        },
-                    );
-
-                    editor.engine.user_interfaces.first().send(
-                        message.destination(),
-                        InspectorMessage::PropertyContextMenuStatus {
-                            can_clone,
-                            can_paste,
-                        },
-                    )
-                }
-                _ => (),
-            }
-        }
-
-        if let Some(InspectorMessage::PropertyChanged(args)) = message.data_from(self.inspector) {
-            entry.selection.on_property_changed(
-                &mut *entry.controller,
-                args,
-                &mut editor.engine,
-                &editor.message_sender,
-            );
-        } else if let Some(ButtonMessage::Click) = message.data() {
-            if message.destination() == self.docs_button
-                && let Some(doc) = entry
-                    .selection
-                    .provide_docs(&*entry.controller, &editor.engine)
+            self.on_inspector_message(msg, message, editor);
+        } else if let Some(ButtonMessage::Click) = message.data_from(self.docs_button) {
+            let entry = editor.scenes.current_scene_entry_mut();
+            if let Some(doc) = entry
+                .selection
+                .provide_docs(&*entry.controller, &editor.engine)
             {
                 editor.message_sender.send_any(ShowDocumentation(doc));
             }
-
+        } else if let Some(ButtonMessage::Click) = message.data_from(self.expand_all) {
             let ui = editor.engine.user_interfaces.first();
-            if message.destination() == self.expand_all {
-                ui.send(self.inspector, InspectorMessage::ExpandAll);
-            } else if message.destination() == self.collapse_all {
-                ui.send(self.inspector, InspectorMessage::CollapseAll);
-            }
+            ui.send(self.inspector, InspectorMessage::ExpandAll);
+        } else if let Some(ButtonMessage::Click) = message.data_from(self.collapse_all) {
+            let ui = editor.engine.user_interfaces.first();
+            ui.send(self.inspector, InspectorMessage::CollapseAll);
         } else if let Some(SearchBarMessage::Text(search_text)) = message.data_from(self.search_bar)
         {
             self.filter_text = search_text.to_lowercase();
