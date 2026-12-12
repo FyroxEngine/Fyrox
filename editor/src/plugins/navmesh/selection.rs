@@ -25,12 +25,13 @@ use crate::{
         engine::Engine,
         graph::{NodeWrapper, SceneGraph},
         gui::inspector::PropertyChanged,
-        scene::{SceneContainer, node::Node},
+        scene::SceneContainer,
     },
     game_scene::{EntityInfo, GameScene, SelectionContainer, commands::GameSceneContext},
     message::MessageSender,
     scene::controller::SceneController,
 };
+use fyrox::scene::node::Node;
 use std::{
     cell::{Cell, Ref, RefCell},
     collections::BTreeSet,

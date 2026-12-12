@@ -22,12 +22,13 @@ use crate::{
     Editor, Message,
     fyrox::{
         core::{dyntype::DynTypeConstructorContainer, some_or_return},
+        engine::ApplicationLoopController,
         graph::SceneGraph,
         gui::{
             inspector::editors::inspectable::InspectablePropertyEditorDefinition,
             message::UiMessage, widget::WidgetMessage,
         },
-        scene::navmesh::NavigationalMesh,
+        scene::{debug::Line, navmesh::NavigationalMesh},
     },
     game_scene::{GameScene, Selection},
     plugin::EditorPlugin,
@@ -89,6 +90,69 @@ impl EditorPlugin for NavmeshPlugin {
         let entry = editor.scenes.current_scene_entry_mut();
         let panel = some_or_return!(self.panel.as_mut());
         panel.handle_ui_message(message, &editor.message_sender, &entry.selection);
+    }
+
+    fn on_post_update(&mut self, editor: &mut Editor, _loop_controller: ApplicationLoopController) {
+        let navmesh_settings = editor.settings.of_plugin::<NavmeshSettings>();
+        if !navmesh_settings.draw_all {
+            return;
+        }
+        let entry = editor.scenes.current_scene_entry_mut();
+        let game_scene = some_or_return!(entry.controller.downcast_mut::<GameScene>());
+        let selection = fetch_selection(&entry.selection);
+        let scene = &mut editor.engine.scenes[game_scene.scene];
+        let is_interaction_mode_active = entry
+            .interaction_modes
+            .current_of_type::<NavmeshInteractionMode>()
+            .is_some();
+        for navmesh_node in scene.graph.all_of_type::<NavigationalMesh>() {
+            let ctx = &mut scene.drawing_context;
+            let navmesh = navmesh_node.navmesh();
+            let navmesh = navmesh.read();
+            let vertices = navmesh.vertices();
+            let base_color = selection
+                .as_ref()
+                .and_then(|selection| {
+                    if selection.navmesh_node() == navmesh_node.handle()
+                        && is_interaction_mode_active
+                    {
+                        Some(navmesh_settings.active_color)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(navmesh_settings.inactive_color);
+            // Draw vertices.
+            for (index, vertex) in vertices.iter().enumerate() {
+                let color = selection
+                    .as_ref()
+                    .and_then(|selection| {
+                        let is_selected = selection.unique_vertices().contains(&index)
+                            && is_interaction_mode_active;
+                        is_selected.then_some(navmesh_settings.selection_color)
+                    })
+                    .unwrap_or(base_color);
+                ctx.draw_sphere(*vertex, 10, 10, navmesh_settings.vertex_radius, color);
+            }
+            // Draw edges.
+            for triangle in navmesh.triangles().iter() {
+                for edge in &triangle.edges() {
+                    let color = selection
+                        .as_ref()
+                        .and_then(|selection| {
+                            let is_selected =
+                                selection.contains_edge(*edge) && is_interaction_mode_active;
+                            is_selected.then_some(navmesh_settings.selection_color)
+                        })
+                        .unwrap_or(base_color);
+                    ctx.add_line(Line {
+                        begin: vertices[edge.a as usize],
+                        end: vertices[edge.b as usize],
+                        color,
+                    });
+                }
+            }
+        }
     }
 
     fn on_message(&mut self, message: &Message, editor: &mut Editor) {

@@ -19,9 +19,11 @@
 // SOFTWARE.
 
 use crate::fyrox::core::{reflect::prelude::*, visitor::prelude::*};
+use fyrox::core::color::Color;
 
 #[derive(Visit, PartialEq, Clone, Debug, Reflect)]
 #[reflect(type_uuid = "e2432bfe-3204-48e3-9cab-607443246e10")]
+#[visit(optional)]
 pub struct NavmeshSettings {
     /// Show all navigational meshes in scene. With this function turned off, only currently edited
     /// navmesh will be shown.
@@ -29,6 +31,12 @@ pub struct NavmeshSettings {
 
     /// Radius of a nav mesh vertex.
     pub vertex_radius: f32,
+
+    pub active_color: Color,
+
+    pub selection_color: Color,
+
+    pub inactive_color: Color,
 }
 
 impl Default for NavmeshSettings {
@@ -36,6 +44,9 @@ impl Default for NavmeshSettings {
         Self {
             draw_all: true,
             vertex_radius: 0.2,
+            active_color: Color::opaque(0, 255, 0),
+            selection_color: Color::opaque(255, 0, 0),
+            inactive_color: Color::opaque(0, 180, 0),
         }
     }
 }

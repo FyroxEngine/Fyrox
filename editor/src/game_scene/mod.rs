@@ -59,7 +59,7 @@ use crate::{
             Scene, SceneContainer,
             base::BaseBuilder,
             camera::{Camera, Projection},
-            debug::{Line, SceneDrawingContext},
+            debug::SceneDrawingContext,
             graph::{Graph, GraphUpdateSwitches},
             light::{point::PointLight, spot::SpotLight},
             mesh::{
@@ -90,7 +90,7 @@ use crate::{
             HandlePropertyEditorHierarchyMessage, HandlePropertyEditorNameMessage,
         },
         inspector::handlers::node::SceneNodePropertyChangedHandler,
-        navmesh::{selection::NavmeshSelection, settings::NavmeshSettings},
+        navmesh::selection::NavmeshSelection,
     },
     settings::{SettingsMessage, keys::KeyBindings},
     ui_scene::selection::UiSelection,
@@ -342,7 +342,6 @@ impl GameScene {
             node: Handle<Node>,
             graph: &Graph,
             ctx: &mut SceneDrawingContext,
-            editor_selection: &Selection,
             game_scene: &GameScene,
             settings: &Settings,
         ) {
@@ -379,49 +378,15 @@ impl GameScene {
                 if settings.debugging.show_terrains {
                     node.debug_draw(ctx);
                 }
-            } else if let Some(navmesh) = node.self_or_field_ref::<NavigationalMesh>() {
-                let navmesh_settings = settings.of_plugin::<NavmeshSettings>();
-                if navmesh_settings.draw_all {
-                    let selection = editor_selection.as_navmesh();
-
-                    for (index, vertex) in navmesh.navmesh_ref().vertices().iter().enumerate() {
-                        ctx.draw_sphere(
-                            *vertex,
-                            10,
-                            10,
-                            navmesh_settings.vertex_radius,
-                            selection.map_or(Color::GREEN, |s| {
-                                if s.unique_vertices().contains(&index) {
-                                    Color::RED
-                                } else {
-                                    Color::GREEN
-                                }
-                            }),
-                        );
-                    }
-
-                    for triangle in navmesh.navmesh_ref().triangles().iter() {
-                        for edge in &triangle.edges() {
-                            ctx.add_line(Line {
-                                begin: navmesh.navmesh_ref().vertices()[edge.a as usize],
-                                end: navmesh.navmesh_ref().vertices()[edge.b as usize],
-                                color: selection.map_or(Color::GREEN, |s| {
-                                    if s.contains_edge(*edge) {
-                                        Color::RED
-                                    } else {
-                                        Color::GREEN
-                                    }
-                                }),
-                            });
-                        }
-                    }
-                }
+            } else if let Some(_navmesh) = node.self_or_field_ref::<NavigationalMesh>() {
+                // TODO: intentionally omitted, because navmesh debug drawing was moved to
+                // navmesh plugin.
             } else {
                 node.debug_draw(ctx);
             }
 
             for &child in node.children() {
-                draw_recursively(child, graph, ctx, editor_selection, game_scene, settings)
+                draw_recursively(child, graph, ctx, game_scene, settings)
             }
         }
 
@@ -430,7 +395,6 @@ impl GameScene {
             self.scene_content_root,
             &scene.graph,
             &mut scene.drawing_context,
-            editor_selection,
             self,
             settings,
         );
