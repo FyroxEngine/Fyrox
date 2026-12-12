@@ -74,17 +74,12 @@ impl EditorPlugin for TerrainPlugin {
         let scene = &mut editor.engine.scenes[game_scene.scene];
 
         if let Message::SelectionChanged { .. } = message {
-            let selected_terrain = entry
-                .selection
-                .as_graph()
-                .and_then(|s| {
-                    s.nodes()
-                        .iter()
-                        .find(|h| scene.graph.is_or_has_field::<Terrain>(**h))
-                        .cloned()
-                })
-                .or_else(|| entry.selection.as_navmesh().map(|s| s.navmesh_node()));
-
+            let selected_terrain = entry.selection.as_graph().and_then(|s| {
+                s.nodes()
+                    .iter()
+                    .find(|h| scene.graph.is_or_has_field::<Terrain>(**h))
+                    .cloned()
+            });
             if selected_terrain.is_some() {
                 if entry
                     .interaction_modes
