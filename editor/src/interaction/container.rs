@@ -124,6 +124,16 @@ impl InteractionModeContainer {
             .and_then(|mode| mode.as_any_mut().downcast_mut())
     }
 
+    pub fn current_of_type<T: InteractionMode>(&self) -> Option<&T> {
+        self.current_mode()
+            .and_then(|mode| mode.as_any().downcast_ref())
+    }
+
+    pub fn current_of_type_mut<T: InteractionMode>(&mut self) -> Option<&mut T> {
+        self.current_mode_mut()
+            .and_then(|mode| mode.as_any_mut().downcast_mut())
+    }
+
     pub fn drain(&mut self) -> impl Iterator<Item = Box<dyn InteractionMode>> + '_ {
         self.try_notify_changed();
         self.container.drain(..)
