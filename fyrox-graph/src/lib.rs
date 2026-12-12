@@ -707,6 +707,29 @@ pub trait SceneGraph: 'static {
         handle: Handle<U>,
     ) -> Result<&mut U, PoolError>;
 
+    /// Iterates over all nodes in the graph (in linear order) and yields references to nodes of the
+    /// given type.
+    fn all_of_type<'a, U>(&'a self) -> impl Iterator<Item = &'a U>
+    where
+        U: ObjectOrVariant<Self::NodeWrapper> + Reflect + 'a,
+    {
+        self.linear_iter()
+            .filter_map(|n| n.self_or_field_ref::<U>())
+    }
+
+    /// Iterates over all nodes in the graph (in linear order) and yields references to nodes of the
+    /// given type.
+    fn all_of_type_mut<'a, U>(&mut self) -> impl Iterator<Item = &'a mut U>
+    where
+        U: ObjectOrVariant<Self::NodeWrapper> + Reflect + 'a,
+    {
+        // SAFETY: This is safe, because only one real mutable reference is used in this method.
+        // This won't be needed once new borrow checker is available.
+        let this = unsafe { &mut *(self as *mut Self) };
+        this.linear_iter_mut()
+            .filter_map(move |n| n.self_or_field_mut::<U>())
+    }
+
     /// Borrows a node by its handle.
     fn node(&self, handle: Handle<Self::NodeWrapper>) -> &Self::NodeWrapper {
         self.try_get_node(handle).unwrap()
