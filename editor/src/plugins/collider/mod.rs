@@ -88,6 +88,7 @@ use crate::{
     },
     settings::Settings,
 };
+use fyrox::gui::key::HotKey;
 use std::fmt::{Debug, Formatter};
 use std::sync::LazyLock;
 
@@ -697,6 +698,11 @@ impl InteractionMode for ColliderShapeInteractionMode {
         _settings: &mut Settings,
     ) {
         self.set_visibility(controller, engine, false)
+    }
+
+    fn activation_hotkey(&self, _settings: &Settings) -> Option<HotKey> {
+        // TODO.
+        None
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

@@ -44,6 +44,7 @@ use crate::{
     world::selection::GraphSelection,
 };
 use fyrox::gui::button::Button;
+use fyrox::gui::key::HotKey;
 
 #[derive(PartialEq, Reflect, Debug)]
 #[reflect(non_cloneable, type_uuid = "64b4da1a-5d0f-49e1-9f48-011165cd1ec5")]
@@ -262,6 +263,10 @@ impl InteractionMode for ScaleInteractionMode {
 
         let graph = &mut engine.scenes[game_scene.scene].graph;
         self.scale_gizmo.set_visible(graph, false);
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_scale_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

@@ -826,6 +826,11 @@ impl InteractionMode for TileMapInteractionMode {
         }
     }
 
+    fn activation_hotkey(&self, _settings: &Settings) -> Option<HotKey> {
+        // TODO.
+        None
+    }
+
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {
         make_interaction_mode_button(
             ctx,

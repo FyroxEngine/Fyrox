@@ -49,6 +49,7 @@ use crate::{
 };
 use fyrox::core::some_or_return;
 use fyrox::gui::button::Button;
+use fyrox::gui::key::HotKey;
 
 #[derive(PartialEq, Reflect, Debug, Clone)]
 #[reflect(type_uuid = "067c67e2-865b-4112-8d60-133ee1e1883a")]
@@ -500,6 +501,10 @@ impl InteractionMode for MoveInteractionMode {
 
         let graph = &mut engine.scenes[game_scene.scene].graph;
         self.move_gizmo.set_visible(graph, false);
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_move_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

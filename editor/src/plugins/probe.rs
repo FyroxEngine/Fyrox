@@ -55,6 +55,7 @@ use fyrox::core::reflect::Reflect;
 use fyrox::core::uuid::Uuid;
 use fyrox::gui::button::Button;
 use fyrox::gui::grid::Grid;
+use fyrox::gui::key::HotKey;
 
 pub struct ReflectionProbePreviewControlPanel {
     pub root_widget: Handle<Grid>,
@@ -314,6 +315,11 @@ impl InteractionMode for ReflectionProbeInteractionMode {
         _settings: &mut Settings,
     ) {
         self.set_visible(controller, engine, false);
+    }
+
+    fn activation_hotkey(&self, _settings: &Settings) -> Option<HotKey> {
+        // TODO.
+        None
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

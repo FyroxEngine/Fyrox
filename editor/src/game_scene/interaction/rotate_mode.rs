@@ -45,6 +45,7 @@ use crate::{
     world::selection::GraphSelection,
 };
 use fyrox::gui::button::Button;
+use fyrox::gui::key::HotKey;
 
 #[derive(PartialEq, Reflect, Debug)]
 #[reflect(non_cloneable, type_uuid = "37f20364-feb5-4731-8c19-c3df922818d6")]
@@ -281,6 +282,10 @@ impl InteractionMode for RotateInteractionMode {
 
         let graph = &mut engine.scenes[game_scene.scene].graph;
         self.rotation_gizmo.set_visible(graph, false);
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_rotate_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

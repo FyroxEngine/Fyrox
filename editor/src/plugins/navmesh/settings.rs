@@ -20,6 +20,8 @@
 
 use crate::fyrox::core::{reflect::prelude::*, visitor::prelude::*};
 use fyrox::core::color::Color;
+use fyrox::gui::key::HotKey;
+use fyrox::gui::message::KeyCode;
 
 #[derive(Visit, PartialEq, Clone, Debug, Reflect)]
 #[reflect(type_uuid = "e2432bfe-3204-48e3-9cab-607443246e10")]
@@ -37,6 +39,8 @@ pub struct NavmeshSettings {
     pub selection_color: Color,
 
     pub inactive_color: Color,
+
+    pub enable_hotkey: HotKey,
 }
 
 impl Default for NavmeshSettings {
@@ -47,6 +51,7 @@ impl Default for NavmeshSettings {
             active_color: Color::opaque(0, 255, 0),
             selection_color: Color::opaque(255, 0, 0),
             inactive_color: Color::opaque(0, 180, 0),
+            enable_hotkey: HotKey::from_key_code(KeyCode::Digit5),
         }
     }
 }

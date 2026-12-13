@@ -184,6 +184,8 @@ pub trait InteractionMode: Reflect + InteractionModeAsAny {
         false
     }
 
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey>;
+
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button>;
 
     fn uuid(&self) -> Uuid;

@@ -96,6 +96,10 @@ impl InteractionModeContainer {
             .and_then(|mode| mode.into_any().downcast::<T>().ok())
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &dyn InteractionMode> + '_ {
+        self.container.iter().map(|mode| &**mode)
+    }
+
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut dyn InteractionMode> + '_ {
         self.container.iter_mut().map(|mode| &mut **mode)
     }

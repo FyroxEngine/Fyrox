@@ -54,43 +54,48 @@ pub mod world;
 
 pub use fyrox;
 
-use crate::plugins::terrain::TerrainPlugin;
 use crate::{
     asset::{AssetBrowser, item::AssetItem},
     command::{Command, CommandTrait, panel::CommandStackViewer},
     configurator::Configurator,
     fyrox::{
-        asset::{io::FsResourceIo, manager::ResourceManager, untyped::ResourceKind},
-        core::info,
+        asset::{
+            Resource, collect_used_resources, event::ResourceEvent, io::FsResourceIo,
+            manager::ResourceManager, untyped::ResourceKind,
+        },
         core::{
             SafeLock,
             algebra::{Matrix3, Vector2},
             color::Color,
+            dyntype::DynTypeConstructorContainer,
+            err, info,
             log::{Log, MessageKind},
             make_relative_path,
             parking_lot::Mutex,
             pool::Handle,
-            reflect::prelude::*,
+            some_or_continue, some_or_return,
             task::TaskPool,
             uuid::Uuid,
+            warn,
             watcher::FileSystemWatcher,
         },
         dpi::{PhysicalPosition, PhysicalSize},
-        engine::GraphicsContext,
         engine::{
-            ApplicationLoopController, Engine, EngineInitParams, GraphicsContextParams,
-            SerializationContext,
+            ApplicationLoopController, Engine, EngineInitParams, GraphicsContext,
+            GraphicsContextParams, SerializationContext,
         },
         event::{Event, WindowEvent},
-        event_loop::ActiveEventLoop,
-        event_loop::EventLoop,
+        event_loop::{ActiveEventLoop, EventLoop},
         fxhash::{FxHashMap, FxHashSet},
+        graph::dependency::ResourceDependencyGraph,
         gui::{
             BuildContext, UiNode, UserInterface, VerticalAlignment,
             border::BorderBuilder,
             brush::Brush,
             button::ButtonBuilder,
+            clipboard::ClipboardContainer,
             constructor::new_widget_constructor_container,
+            dock::Tile,
             dock::{
                 DockingManager, DockingManagerBuilder, DockingManagerMessage, TileBuilder,
                 TileContent, config::DockingManagerLayoutDescriptor,
@@ -120,17 +125,16 @@ use crate::{
             shader::{ShaderResource, ShaderResourceExtension},
         },
         plugin::{DynamicPlugin, Plugin, PluginContainer, dylib::DyLibDynamicPlugin},
-        resource::texture::{
-            CompressionOptions, TextureImportOptions, TextureMinificationFilter, TextureResource,
-            TextureResourceExtension,
+        resource::{
+            model::Model,
+            texture::{
+                CompressionOptions, TextureImportOptions, TextureMinificationFilter,
+                TextureResource, TextureResourceExtension,
+            },
         },
         scene::{Scene, SceneLoader, graph::GraphUpdateSwitches, mesh::Mesh},
         utils::{translate_cursor_icon, translate_event},
         window::WindowAttributes,
-    },
-    game_scene::interaction::{
-        move_mode::MoveInteractionMode, rotate_mode::RotateInteractionMode,
-        scale_mode::ScaleInteractionMode, select_mode::SelectInteractionMode,
     },
     game_scene::{
         GameScene, Selection, commands::GameSceneContext, dialog::NodeRemovalDialog,
@@ -160,6 +164,7 @@ use crate::{
         ragdoll::RagdollPlugin,
         settings::SettingsPlugin,
         stats::EditorStatisticsPlugin,
+        terrain::TerrainPlugin,
         tilemap::TileMapEditorPlugin,
     },
     scene_viewer::SceneViewer,
@@ -171,15 +176,6 @@ use crate::{
     },
     world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
-};
-use fyrox::core::{err, some_or_continue, warn};
-use fyrox::{
-    asset::{Resource, collect_used_resources, event::ResourceEvent},
-    core::{dyntype::DynTypeConstructorContainer, some_or_return},
-    graph::dependency::ResourceDependencyGraph,
-    gui::clipboard::ClipboardContainer,
-    gui::dock::Tile,
-    resource::model::Model,
 };
 use fyrox_build_tools::{CommandDescriptor, build::BuildWindow};
 use loading_window::SceneLoadingWindow;
@@ -969,7 +965,7 @@ impl Editor {
             return;
         }
 
-        let modifiers = self.engine.user_interfaces.first_mut().keyboard_modifiers();
+        let modifiers = self.engine.user_interfaces.first().keyboard_modifiers();
         let sender = self.message_sender.clone();
 
         let plugin_count = self.plugins.0.len();
@@ -994,14 +990,25 @@ impl Editor {
             }
 
             let engine = &mut self.engine;
-            let scene = self.scenes.current_scene_entry_mut();
+            let entry = self.scenes.current_scene_entry_mut();
+
+            for mode in entry.interaction_modes.iter() {
+                if let Some(activation_hotkey) = mode.activation_hotkey(&self.settings)
+                    && activation_hotkey == hot_key
+                {
+                    let id = mode.type_info_ref().type_uuid;
+                    self.message_sender.send(Message::SetInteractionMode(id));
+                    processed = true;
+                    break;
+                }
+            }
 
             if !processed
-                && let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut()
+                && let Some(current_interaction_mode) = entry.interaction_modes.current_mode_mut()
             {
                 processed |= current_interaction_mode.on_hot_key_pressed(
                     &hot_key,
-                    &mut *scene.controller,
+                    &mut *entry.controller,
                     engine,
                     &mut self.settings,
                 );
@@ -1014,22 +1021,6 @@ impl Editor {
                     sender.send(Message::RedoCurrentSceneCommand);
                 } else if hot_key == key_bindings.undo {
                     sender.send(Message::UndoCurrentSceneCommand);
-                } else if hot_key == key_bindings.enable_select_mode {
-                    sender.send(Message::SetInteractionMode(
-                        SelectInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_move_mode {
-                    sender.send(Message::SetInteractionMode(
-                        MoveInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_rotate_mode {
-                    sender.send(Message::SetInteractionMode(
-                        RotateInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_scale_mode {
-                    sender.send(Message::SetInteractionMode(
-                        ScaleInteractionMode::type_info().type_uuid,
-                    ));
                 } else if hot_key == key_bindings.load_scene {
                     sender.send(Message::OpenLoadSceneDialog);
                 } else if hot_key == key_bindings.run_game {

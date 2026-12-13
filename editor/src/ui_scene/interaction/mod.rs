@@ -38,6 +38,7 @@ use crate::{
     settings::Settings,
     ui_scene::{UiScene, UiSelection},
 };
+use fyrox::gui::key::HotKey;
 
 pub mod move_mode;
 
@@ -200,6 +201,10 @@ impl InteractionMode for UiSelectInteractionMode {
         _engine: &mut Engine,
         _settings: &mut Settings,
     ) {
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_select_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

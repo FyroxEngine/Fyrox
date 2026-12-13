@@ -521,6 +521,10 @@ impl InteractionMode for TerrainInteractionMode {
         processed
     }
 
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.of_plugin::<TerrainSettings>().enable_hotkey)
+    }
+
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {
         let terrain_mode_tooltip = "Edit Terrain - Shortcut: [6]\n\nTerrain edit mode allows you to modify selected \
         terrain.";

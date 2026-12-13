@@ -53,6 +53,7 @@ use crate::{
     scene::controller::SceneController,
     settings::Settings,
 };
+use fyrox::gui::key::HotKey;
 use std::collections::HashMap;
 
 #[derive(PartialEq, Reflect, Debug)]
@@ -539,6 +540,10 @@ impl InteractionMode for NavmeshInteractionMode {
         } else {
             false
         }
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.of_plugin::<NavmeshSettings>().enable_hotkey)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

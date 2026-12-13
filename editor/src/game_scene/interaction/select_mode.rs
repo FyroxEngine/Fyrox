@@ -37,6 +37,7 @@ use crate::{
     settings::Settings,
     world::selection::GraphSelection,
 };
+use fyrox::gui::key::HotKey;
 
 #[derive(PartialEq, Reflect, Debug)]
 #[reflect(non_cloneable, type_uuid = "bab9ce8c-d679-4c49-beb9-f5a8482e0678")]
@@ -186,6 +187,10 @@ impl InteractionMode for SelectInteractionMode {
         _engine: &mut Engine,
         _settings: &mut Settings,
     ) {
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_select_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {
