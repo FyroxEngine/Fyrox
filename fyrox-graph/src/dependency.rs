@@ -37,7 +37,7 @@ impl<P: PrefabData> ResourceGraphVertex<P> {
         let mut dependent_resources = HashSet::new();
 
         // Look for dependent resources.
-        for resource in resource_manager.state().iter() {
+        for resource in resource_manager.state().resources.lock().iter() {
             if let Some(other_model) = resource.try_cast::<P>() {
                 let mut state = other_model.state();
                 if let Some(model_data) = state.data()

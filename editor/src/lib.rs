@@ -2047,7 +2047,12 @@ impl Editor {
             }
         }
 
-        engine.resource_manager.state().destroy_unused_resources();
+        engine
+            .resource_manager
+            .state()
+            .resources
+            .safe_lock()
+            .destroy_unused_resources();
 
         self.asset_browser.set_working_directory(engine);
 

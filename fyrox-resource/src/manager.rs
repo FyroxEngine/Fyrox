@@ -22,6 +22,7 @@
 //! docs for more info.
 
 pub use crate::builtin::*;
+use crate::container::ResourcesContainer;
 use crate::{
     Resource, TypedResourceData, UntypedResource,
     constructor::ResourceConstructorContainer,
@@ -37,7 +38,7 @@ use crate::{
         task::TaskPool,
         watcher::FileSystemWatcher,
     },
-    entry::{DEFAULT_RESOURCE_LIFETIME, TimedEntry},
+    entry::DEFAULT_RESOURCE_LIFETIME,
     event::{ResourceEvent, ResourceEventBroadcaster},
     io::ResourceIo,
     loader::{ResourceLoader, ResourceLoadersContainer},
@@ -97,8 +98,8 @@ pub struct ResourceManagerState {
     /// Resource registry, contains associations `UUID -> File Path`. Any access to the registry
     /// must be async, use task pool for this.
     pub resource_registry: Arc<Mutex<ResourceRegistry>>,
+    pub resources: Mutex<ResourcesContainer>,
 
-    resources: Vec<TimedEntry<UntypedResource>>,
     task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
 }
@@ -1048,26 +1049,11 @@ impl ResourceManagerState {
     /// may be an undesired effect to reload resources at runtime. This is very useful thing
     /// for fast iterative development.
     pub fn set_watcher(&mut self, watcher: Option<FileSystemWatcher>) {
-        *self.watcher.lock() = watcher;
-    }
-
-    /// Returns total amount of registered resources.
-    pub fn count_registered_resources(&self) -> usize {
-        self.resources.len()
-    }
-
-    /// Returns percentage of loading progress. This method is useful to show progress on
-    /// loading screen in your game. This method could be used alone if your game depends
-    /// only on external resources, or if your game doing some heavy calculations this value
-    /// can be combined with progress of your tasks.
-    pub fn loading_progress(&self) -> usize {
-        (self.count_loaded_resources() * 100)
-            .checked_div(self.count_registered_resources())
-            .unwrap_or(100)
+        *self.watcher.safe_lock() = watcher;
     }
 
     fn try_get_event(&self) -> Option<Event> {
-        self.watcher.lock().as_ref()?.try_get_event()
+        self.watcher.safe_lock().as_ref()?.try_get_event()
     }
 
     /// Handle events in the file system relating to adding, removing, or modifying resources.
@@ -1331,7 +1317,7 @@ impl ResourceManagerState {
     /// Normally, this is called from `Engine::update()`.
     /// You should only call this manually if you don't use that method.
     pub fn update(&mut self, dt: f32) {
-        self.resources.retain_mut(|resource| {
+        self.resources.safe_lock().inner().retain_mut(|resource| {
             // One usage means that the resource has single owner, and that owner
             // is this container. Such resources have limited life time, if the time
             // runs out before it gets shared again, the resource will be deleted.
@@ -1365,22 +1351,7 @@ impl ResourceManagerState {
         self.event_broadcaster
             .broadcast(ResourceEvent::Added(resource.clone()));
 
-        self.resources.push(TimedEntry {
-            value: resource,
-            time_to_live: DEFAULT_RESOURCE_LIFETIME,
-        });
-    }
-
-    /// Tries to find a resource by its path. Returns None if no resource was found.
-    ///
-    /// # Complexity
-    ///
-    /// O(n)
-    pub fn find_by_uuid(&self, uuid: Uuid) -> Option<&UntypedResource> {
-        self.resources
-            .iter()
-            .find(|entry| entry.value.resource_uuid() == uuid)
-            .map(|entry| &entry.value)
+        self.resources.safe_lock().add(resource);
     }
 
     /// Tries to find a resource by a path. Returns None if no resource was found.
@@ -1388,50 +1359,14 @@ impl ResourceManagerState {
     /// # Complexity
     ///
     /// O(n)
-    pub fn find_by_path(&self, path: &Path) -> Option<&UntypedResource> {
+    pub fn find_by_path(&self, path: &Path) -> Option<UntypedResource> {
         let registry = self.resource_registry.safe_lock();
-        self.resources.iter().find_map(|entry| {
-            if registry.uuid_to_path(entry.resource_uuid()) == Some(path) {
-                return Some(&entry.value);
+        self.resources.safe_lock().iter().find_map(|resource| {
+            if registry.uuid_to_path(resource.resource_uuid()) == Some(path) {
+                return Some(resource.clone());
             }
             None
         })
-    }
-
-    /// Returns total amount of resources in the container.
-    pub fn len(&self) -> usize {
-        self.resources.len()
-    }
-
-    /// Returns true if the resource manager has no resources.
-    pub fn is_empty(&self) -> bool {
-        self.resources.is_empty()
-    }
-
-    /// Creates an iterator over resources in the manager.
-    pub fn iter(&self) -> impl Iterator<Item = &UntypedResource> {
-        self.resources.iter().map(|entry| &entry.value)
-    }
-
-    /// Immediately destroys all resources in the manager that are not used anywhere else.
-    pub fn destroy_unused_resources(&mut self) {
-        self.resources
-            .retain(|resource| resource.value.use_count() > 1);
-    }
-
-    /// Returns total amount of resources that still loading.
-    pub fn count_pending_resources(&self) -> usize {
-        self.resources.iter().filter(|r| r.is_loading()).count()
-    }
-
-    /// Returns total amount of completely loaded resources.
-    pub fn count_loaded_resources(&self) -> usize {
-        self.resources.iter().filter(|r| r.is_ok()).count()
-    }
-
-    /// Returns a set of resource handled by this container.
-    pub fn resources(&self) -> Vec<UntypedResource> {
-        self.resources.iter().map(|t| t.value.clone()).collect()
     }
 
     /// Registers a new built-in resource, so it becomes accessible via [`Self::request`].
@@ -1452,7 +1387,7 @@ impl ResourceManagerState {
             return built_in_resource.resource.clone();
         }
 
-        if let Some(existing) = self.find_by_uuid(uuid) {
+        if let Some(existing) = self.resources.safe_lock().find_by_uuid(uuid) {
             existing.clone()
         } else {
             let resource = UntypedResource::new_unloaded(uuid);
@@ -1523,12 +1458,13 @@ impl ResourceManagerState {
     }
 
     /// Use the registry to find a resource with the given path, blocking until the registry is loaded if necessary.
-    fn find_by_resource_path(&self, path_to_search: &Path) -> Option<&UntypedResource> {
+    fn find_by_resource_path(&self, path_to_search: &Path) -> Option<UntypedResource> {
         let registry = self.resource_registry.safe_lock();
         self.resources
+            .safe_lock()
             .iter()
             .find(move |entry| registry.uuid_to_path(entry.resource_uuid()) == Some(path_to_search))
-            .map(|entry| &entry.value)
+            .cloned()
     }
 
     /// If a resource exists for the given path, return it.
@@ -1714,7 +1650,11 @@ impl ResourceManagerState {
     /// Tries to load the given resource, based on the resource's UUID,
     /// and adds the resource to the manager if it is not already in the manager.
     pub fn request_resource(&mut self, resource: &mut UntypedResource) {
-        if let Some(r) = self.find_by_uuid(resource.resource_uuid()) {
+        if let Some(r) = self
+            .resources
+            .safe_lock()
+            .find_by_uuid(resource.resource_uuid())
+        {
             // We are already managing a resource with this UUID, so modify the given
             // resource to point to our resource.
             *resource = r.clone();
@@ -1747,7 +1687,11 @@ impl ResourceManagerState {
     /// without initiating the loading of the resource. The given resource may be modified
     /// to be a reference to the shared data of an existing resource with the same UUID.
     pub fn add_resource(&mut self, resource: &mut UntypedResource) {
-        if let Some(r) = self.find_by_uuid(resource.resource_uuid()) {
+        if let Some(r) = self
+            .resources
+            .safe_lock()
+            .find_by_uuid(resource.resource_uuid())
+        {
             // We are already managing a resource with this UUID, so modify the given
             // resource to point to our resource.
             *resource = r.clone();
@@ -1781,7 +1725,12 @@ impl ResourceManagerState {
         path: impl AsRef<Path>,
     ) -> Result<(), ResourceRegistrationError> {
         let resource_uuid = resource.resource_uuid();
-        if self.find_by_uuid(resource_uuid).is_some() {
+        if self
+            .resources
+            .safe_lock()
+            .find_by_uuid(resource_uuid)
+            .is_some()
+        {
             return Err(ResourceRegistrationError::AlreadyRegistered);
         }
         let path = self.resource_io.canonicalize_path(path.as_ref()).unwrap();
@@ -1819,8 +1768,9 @@ impl ResourceManagerState {
     pub fn reload_resources(&mut self) -> Vec<UntypedResource> {
         let resources = self
             .resources
+            .safe_lock()
             .iter()
-            .map(|r| r.value.clone())
+            .cloned()
             .collect::<Vec<_>>();
 
         for resource in resources.iter().cloned() {
@@ -1835,8 +1785,9 @@ impl ResourceManagerState {
         ResourceWaitContext {
             resources: self
                 .resources
+                .safe_lock()
                 .iter()
-                .map(|e| e.value.clone())
+                .cloned()
                 .collect::<Vec<_>>(),
         }
     }
@@ -2175,12 +2126,11 @@ mod test {
     fn resource_manager_state_new() {
         let state = new_resource_manager();
 
-        assert!(state.resources.is_empty());
+        assert!(state.resources.safe_lock().is_empty());
         assert!(state.loaders.safe_lock().is_empty());
         assert!(state.built_in_resources.is_empty());
         assert!(state.constructors_container.is_empty());
         assert!(state.watcher.lock().is_none());
-        assert!(state.is_empty());
     }
 
     #[test]
@@ -2201,10 +2151,10 @@ mod test {
         std::fs::create_dir_all("data").expect("Could not create data directory.");
         let mut state = new_resource_manager();
 
-        assert_eq!(state.count_loaded_resources(), 0);
-        assert_eq!(state.count_pending_resources(), 0);
-        assert_eq!(state.count_registered_resources(), 0);
-        assert_eq!(state.len(), 0);
+        assert_eq!(state.resources.safe_lock().count_loaded_resources(), 0);
+        assert_eq!(state.resources.safe_lock().count_pending_resources(), 0);
+        assert_eq!(state.resources.safe_lock().count_registered_resources(), 0);
+        assert_eq!(state.resources.safe_lock().len(), 0);
 
         assert!(
             state
@@ -2235,15 +2185,15 @@ mod test {
                 .is_ok()
         );
 
-        assert_eq!(state.count_registered_resources(), 3);
-        assert_eq!(state.len(), 3);
+        assert_eq!(state.resources.safe_lock().count_registered_resources(), 3);
+        assert_eq!(state.resources.safe_lock().len(), 3);
     }
 
     #[test]
     fn resource_manager_state_loading_progress() {
         let mut state = new_resource_manager();
 
-        assert_eq!(state.loading_progress(), 100);
+        assert_eq!(state.resources.safe_lock().loading_progress(), 100);
 
         state
             .register(
@@ -2252,7 +2202,7 @@ mod test {
             )
             .unwrap();
 
-        assert_eq!(state.loading_progress(), 100);
+        assert_eq!(state.resources.safe_lock().loading_progress(), 100);
     }
 
     #[test]
@@ -2266,14 +2216,14 @@ mod test {
         let resource = UntypedResource::new_ok(Uuid::new_v4(), Default::default(), Stub {});
         state.register(resource.clone(), path).unwrap();
 
-        assert_eq!(state.find_by_path(path), Some(&resource));
+        assert_eq!(state.find_by_path(path), Some(resource));
     }
 
     #[test]
     fn resource_manager_state_resources() {
         let mut state = new_resource_manager();
 
-        assert_eq!(state.resources(), Vec::new());
+        assert_eq!(state.resources.safe_lock().resources(), Vec::new());
 
         let r1 = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
         let r2 = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
@@ -2282,8 +2232,11 @@ mod test {
         state.register(r2.clone(), "foo2.txt").unwrap();
         state.register(r3.clone(), "foo3.txt").unwrap();
 
-        assert_eq!(state.resources(), vec![r1.clone(), r2.clone(), r3.clone()]);
-        assert!(state.iter().eq([&r1, &r2, &r3]));
+        assert_eq!(
+            state.resources.safe_lock().resources(),
+            vec![r1.clone(), r2.clone(), r3.clone()]
+        );
+        assert!(state.resources.safe_lock().iter().eq([&r1, &r2, &r3]));
     }
 
     #[test]
@@ -2296,10 +2249,10 @@ mod test {
                 "foo1.txt",
             )
             .unwrap();
-        assert_eq!(state.len(), 1);
+        assert_eq!(state.resources.safe_lock().len(), 1);
 
-        state.destroy_unused_resources();
-        assert_eq!(state.len(), 0);
+        state.resources.safe_lock().destroy_unused_resources();
+        assert_eq!(state.resources.safe_lock().len(), 0);
     }
 
     #[test]
@@ -2334,8 +2287,8 @@ mod test {
     fn resource_manager_new() {
         let manager = ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
 
-        assert!(manager.state.safe_lock().is_empty());
-        assert!(manager.state().is_empty());
+        assert!(manager.state.safe_lock().resources.safe_lock().is_empty());
+        assert!(manager.state().resources.safe_lock().is_empty());
     }
 
     #[test]

@@ -36,6 +36,7 @@ use crate::{
     menu::create_menu_item,
     plugin::EditorPlugin,
 };
+use fyrox::core::SafeLock;
 use fyrox::core::uuid::{Uuid, uuid};
 
 /// Editor statistics, useful to track number of active widgets, memory consumption, and other
@@ -127,6 +128,8 @@ impl EditorPlugin for EditorStatisticsPlugin {
             .engine
             .resource_manager
             .state()
+            .resources
+            .safe_lock()
             .count_loaded_resources();
 
         let text = format!(
