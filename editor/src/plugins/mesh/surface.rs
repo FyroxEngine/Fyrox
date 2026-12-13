@@ -118,6 +118,7 @@ impl Control for SurfaceDataPropertyEditor {
                     .resource_manager
                     .state()
                     .built_in_resources
+                    .inner()
                     .contains_key(&item.path)
                 {
                     Ok(item.path.clone())

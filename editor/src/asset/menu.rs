@@ -400,7 +400,7 @@ impl AssetItemContextMenu {
                             .state()
                             .built_in_resources
                             .get(&path)
-                            .cloned();
+                            .map(|b| (*b).clone());
                         if let Some(built_in) = built_in {
                             let registry_path = engine
                                 .resource_manager

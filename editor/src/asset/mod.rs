@@ -568,6 +568,7 @@ impl AssetBrowser {
                 let built_in_resources = resource_manager
                     .state()
                     .built_in_resources
+                    .inner()
                     .keys()
                     .cloned()
                     .collect::<Vec<_>>();

@@ -24,10 +24,10 @@
 
 use crate::{Resource, TypedResourceData, untyped::UntypedResource};
 use fxhash::FxHashMap;
+use fyrox_core::parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use fyrox_core::uuid::Uuid;
 use std::{
     borrow::Cow,
-    ops::Deref,
     path::{Path, PathBuf},
 };
 
@@ -203,11 +203,22 @@ impl<T: TypedResourceData> From<BuiltInResource<T>> for UntypedBuiltInResource {
     }
 }
 
+/// The actual container type.
+pub type InnerContainer = FxHashMap<PathBuf, UntypedBuiltInResource>;
+
 /// A container for built-in resources. Every built-in resource is registered using its id defined
 /// at the creation stage.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub struct BuiltInResourcesContainer {
-    inner: FxHashMap<PathBuf, UntypedBuiltInResource>,
+    inner: Mutex<InnerContainer>,
+}
+
+impl Clone for BuiltInResourcesContainer {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Mutex::new(self.inner.lock().clone()),
+        }
+    }
 }
 
 impl BuiltInResourcesContainer {
@@ -225,36 +236,47 @@ impl BuiltInResourcesContainer {
         resource: UntypedBuiltInResource,
     ) -> Option<UntypedBuiltInResource> {
         let id = resource.id.clone();
-        self.inner.insert(id, resource)
+        self.inner.lock().insert(id, resource)
     }
 
     /// Tries to remove a built-in resource by its path.
     pub fn remove(&mut self, id: impl AsRef<Path>) -> Option<UntypedBuiltInResource> {
-        self.inner.remove(id.as_ref())
+        self.inner.lock().remove(id.as_ref())
+    }
+
+    /// Checks if the container is empty or not.
+    pub fn is_empty(&self) -> bool {
+        self.inner.lock().is_empty()
     }
 
     /// Tries to find a built-in resource by its uuid.
-    pub fn find_by_uuid(&self, uuid: Uuid) -> Option<&UntypedBuiltInResource> {
-        self.inner.values().find(|r| r.resource_uuid == uuid)
+    pub fn find_by_uuid(&self, uuid: Uuid) -> Option<MappedMutexGuard<'_, UntypedBuiltInResource>> {
+        MutexGuard::try_map(self.inner.lock(), |c| {
+            c.values_mut().find(|r| r.resource_uuid == uuid)
+        })
+        .ok()
+    }
+
+    /// Tries to find a built-in resource by its uuid.
+    pub fn get(&self, path: &Path) -> Option<MappedMutexGuard<'_, UntypedBuiltInResource>> {
+        MutexGuard::try_map(self.inner.lock(), |c| c.get_mut(path)).ok()
     }
 
     /// Checks whether the given resource path corresponds to a built-in resource or not.
     pub fn is_built_in_resource_path(&self, resource: impl AsRef<Path>) -> bool {
-        self.inner.contains_key(resource.as_ref())
+        self.inner.lock().contains_key(resource.as_ref())
+    }
+
+    /// Provides access to the inner container.
+    pub fn inner(&self) -> MappedMutexGuard<'_, InnerContainer> {
+        MutexGuard::map(self.inner.lock(), |c| c)
     }
 
     /// Checks whether the given resource is a built-in resource instance or not.
     pub fn is_built_in_resource(&self, resource: impl AsRef<UntypedResource>) -> bool {
         self.inner
+            .lock()
             .values()
             .any(|built_in| &built_in.resource == resource.as_ref())
-    }
-}
-
-impl Deref for BuiltInResourcesContainer {
-    type Target = FxHashMap<PathBuf, UntypedBuiltInResource>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
     }
 }

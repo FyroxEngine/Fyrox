@@ -320,21 +320,23 @@ impl<'a> AssetSelectorBuilder<'a> {
             .flatten()
             .collect::<Vec<_>>();
 
-        supported_resource_paths.extend(state.built_in_resources.values().filter_map(|res| {
-            let resource_state = res.resource.lock();
-            if self.asset_types.contains(
-                &resource_state
-                    .state
-                    .data_ref()?
-                    .inner_ref()
-                    .type_info_ref()
-                    .type_uuid,
-            ) {
-                Some(res.id.clone())
-            } else {
-                None
-            }
-        }));
+        supported_resource_paths.extend(state.built_in_resources.inner().values().filter_map(
+            |res| {
+                let resource_state = res.resource.lock();
+                if self.asset_types.contains(
+                    &resource_state
+                        .state
+                        .data_ref()?
+                        .inner_ref()
+                        .type_info_ref()
+                        .type_uuid,
+                ) {
+                    Some(res.id.clone())
+                } else {
+                    None
+                }
+            },
+        ));
 
         supported_resource_paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
 

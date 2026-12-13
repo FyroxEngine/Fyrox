@@ -114,7 +114,8 @@ impl AssetItem {
         if resource_manager
             .state()
             .built_in_resources
-            .contains_key(&self.path)
+            .get(&self.path)
+            .is_some()
         {
             Ok(self.path.clone())
         } else {
