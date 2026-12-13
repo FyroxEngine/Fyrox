@@ -100,7 +100,7 @@ pub struct ResourceManagerState {
 
     resources: Vec<TimedEntry<UntypedResource>>,
     task_pool: Arc<TaskPool>,
-    watcher: Option<FileSystemWatcher>,
+    watcher: Mutex<Option<FileSystemWatcher>>,
 }
 
 /// Resource manager controls loading and lifetime of resource in the engine. Resource manager can hold
@@ -947,7 +947,7 @@ impl ResourceManagerState {
             loaders: Default::default(),
             event_broadcaster: Default::default(),
             constructors_container: Default::default(),
-            watcher: None,
+            watcher: Default::default(),
             built_in_resources: Default::default(),
             resource_registry: Arc::new(Mutex::new(ResourceRegistry::new(io.clone()))),
             task_pool,
@@ -1048,7 +1048,7 @@ impl ResourceManagerState {
     /// may be an undesired effect to reload resources at runtime. This is very useful thing
     /// for fast iterative development.
     pub fn set_watcher(&mut self, watcher: Option<FileSystemWatcher>) {
-        self.watcher = watcher;
+        *self.watcher.lock() = watcher;
     }
 
     /// Returns total amount of registered resources.
@@ -1067,7 +1067,7 @@ impl ResourceManagerState {
     }
 
     fn try_get_event(&self) -> Option<Event> {
-        self.watcher.as_ref()?.try_get_event()
+        self.watcher.lock().as_ref()?.try_get_event()
     }
 
     /// Handle events in the file system relating to adding, removing, or modifying resources.
@@ -2179,20 +2179,20 @@ mod test {
         assert!(state.loaders.safe_lock().is_empty());
         assert!(state.built_in_resources.is_empty());
         assert!(state.constructors_container.is_empty());
-        assert!(state.watcher.is_none());
+        assert!(state.watcher.lock().is_none());
         assert!(state.is_empty());
     }
 
     #[test]
     fn resource_manager_state_set_watcher() {
         let mut state = new_resource_manager();
-        assert!(state.watcher.is_none());
+        assert!(state.watcher.lock().is_none());
 
         let path = PathBuf::from("test.txt");
         if File::create(path.clone()).is_ok() {
             let watcher = FileSystemWatcher::new(path.clone(), Duration::from_secs(1));
             state.set_watcher(watcher.ok());
-            assert!(state.watcher.is_some());
+            assert!(state.watcher.lock().is_some());
         }
     }
 
