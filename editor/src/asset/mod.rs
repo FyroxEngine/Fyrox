@@ -144,8 +144,7 @@ pub struct AssetBrowser {
 }
 
 fn is_path_in_registry(path: &Path, resource_manager: &ResourceManager) -> bool {
-    let rm_state = resource_manager.state();
-    let registry = rm_state.resource_registry.safe_lock();
+    let registry = resource_manager.resource_registry.safe_lock();
     if let Some(registry_directory) = registry.directory()
         && let Ok(canonical_registry_path) = registry_directory.canonicalize()
         && let Ok(canonical_path) = path.canonicalize()
@@ -167,7 +166,6 @@ fn is_supported_resource(ext: &OsStr, resource_manager: &ResourceManager) -> boo
     };
 
     resource_manager
-        .state()
         .loaders
         .safe_lock()
         .iter()
@@ -224,11 +222,7 @@ fn try_move_resource(
 impl AssetBrowser {
     pub fn new(engine: &mut Engine) -> Self {
         let (sender, receiver) = std::sync::mpsc::channel();
-        engine
-            .resource_manager
-            .state()
-            .event_broadcaster
-            .add(sender);
+        engine.resource_manager.event_broadcaster.add(sender);
 
         let ctx = &mut engine.user_interfaces.first_mut().build_ctx();
 
@@ -566,7 +560,6 @@ impl AssetBrowser {
             let working_dir = resource_manager.registry_folder();
             if path == working_dir {
                 let built_in_resources = resource_manager
-                    .state()
                     .built_in_resources
                     .inner()
                     .keys()
@@ -754,7 +747,7 @@ impl AssetBrowser {
                 self.clear_assets(ui);
                 let search_text = search_text.to_lowercase();
 
-                let registry = engine.resource_manager.state().resource_registry.clone();
+                let registry = engine.resource_manager.resource_registry.clone();
                 let registry = registry.safe_lock();
                 let mut paths = Vec::new();
                 for resource_path in registry.inner().values() {
@@ -822,8 +815,7 @@ impl AssetBrowser {
                     extension: &OsStr,
                     resource_manager: &ResourceManager,
                 ) -> Option<Box<dyn BaseImportOptions>> {
-                    let rm_state = resource_manager.state();
-                    let loaders = rm_state.loaders.safe_lock();
+                    let loaders = resource_manager.loaders.safe_lock();
                     for loader in loaders.iter() {
                         if loader.supports_extension(&extension.to_string_lossy()) {
                             return loader.default_import_options();
@@ -850,7 +842,7 @@ impl AssetBrowser {
                             if let Ok(resource) =
                                 block_on(engine.resource_manager.request_untyped(path))
                             {
-                                engine.resource_manager.state().reload_resource(resource);
+                                engine.resource_manager.reload_resource(resource);
                             }
                         }
                     }

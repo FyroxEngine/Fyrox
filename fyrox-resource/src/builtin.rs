@@ -223,7 +223,7 @@ impl Clone for BuiltInResourcesContainer {
 
 impl BuiltInResourcesContainer {
     /// Adds a new typed built-in resource and removes the previous one with the same id (if any).
-    pub fn add<T>(&mut self, resource: BuiltInResource<T>) -> Option<UntypedBuiltInResource>
+    pub fn add<T>(&self, resource: BuiltInResource<T>) -> Option<UntypedBuiltInResource>
     where
         T: TypedResourceData,
     {
@@ -231,16 +231,13 @@ impl BuiltInResourcesContainer {
     }
 
     /// Adds a new untyped built-in resource and removes the previous one with the same id (if any).
-    pub fn add_untyped(
-        &mut self,
-        resource: UntypedBuiltInResource,
-    ) -> Option<UntypedBuiltInResource> {
+    pub fn add_untyped(&self, resource: UntypedBuiltInResource) -> Option<UntypedBuiltInResource> {
         let id = resource.id.clone();
         self.inner.lock().insert(id, resource)
     }
 
     /// Tries to remove a built-in resource by its path.
-    pub fn remove(&mut self, id: impl AsRef<Path>) -> Option<UntypedBuiltInResource> {
+    pub fn remove(&self, id: impl AsRef<Path>) -> Option<UntypedBuiltInResource> {
         self.inner.lock().remove(id.as_ref())
     }
 

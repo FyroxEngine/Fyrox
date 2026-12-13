@@ -225,7 +225,7 @@ impl Executor {
                 use std::time::Duration;
                 match FileSystemWatcher::new(".", Duration::from_secs(1)) {
                     Ok(watcher) => {
-                        engine.resource_manager.state().set_watcher(Some(watcher));
+                        engine.resource_manager.set_watcher(Some(watcher));
                     }
                     Err(e) => {
                         err!("Unable to create resource watcher. Reason {e:?}");

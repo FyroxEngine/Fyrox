@@ -414,8 +414,7 @@ impl SceneLoader {
                 .iter()
                 .filter(|res| {
                     let uuid = res.resource_uuid();
-                    let state = self.resource_manager.state();
-                    let registry = state.resource_registry.safe_lock();
+                    let registry = self.resource_manager.resource_registry.safe_lock();
                     registry.uuid_to_path(uuid) == Some(&path)
                 })
                 .cloned()

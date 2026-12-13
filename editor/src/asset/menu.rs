@@ -325,7 +325,6 @@ impl AssetItemContextMenu {
         self.placement_target = placement_target;
         let item = ok_or_return!(ui.try_get_of_type::<AssetItem>(self.placement_target));
         let is_built_in = resource_manager
-            .state()
             .built_in_resources
             .get(&item.path)
             .is_some();
@@ -397,14 +396,12 @@ impl AssetItemContextMenu {
                     {
                         let built_in = engine
                             .resource_manager
-                            .state()
                             .built_in_resources
                             .get(&path)
                             .map(|b| (*b).clone());
                         if let Some(built_in) = built_in {
                             let registry_path = engine
                                 .resource_manager
-                                .state()
                                 .resource_registry
                                 .safe_lock()
                                 .path()
@@ -437,7 +434,7 @@ impl AssetItemContextMenu {
                                     ),
                                 }
                             } else if let Some(data) = built_in.resource.lock().state.data_mut() {
-                                let loaders = engine.resource_manager.state().loaders.clone();
+                                let loaders = engine.resource_manager.loaders.clone();
                                 let loaders = loaders.lock();
 
                                 if let Some(loader) = loaders.loader_for_data_type(
@@ -518,7 +515,7 @@ impl AssetItemContextMenu {
                     && let Ok(resource) =
                         block_on(engine.resource_manager.request_untyped(&item.path))
                 {
-                    engine.resource_manager.state().reload_resource(resource);
+                    engine.resource_manager.reload_resource(resource);
                 }
             }
         } else if let Some(MessageBoxMessage::Close(result)) =

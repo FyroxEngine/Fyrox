@@ -182,7 +182,6 @@ impl Visit for ResourceHeader {
                 .expect(MISSING_RESOURCE_MANAGER)
                 .clone();
             let Some(mut data) = resource_manager
-                .state()
                 .constructors_container
                 .try_create(&actual_type_uuid)
             else {
@@ -345,7 +344,7 @@ impl UntypedResource {
                 .get::<ResourceManager>()
                 .expect("Resource manager must be available when deserializing resources!")
                 .clone();
-            resource_manager.state().request_resource(self);
+            resource_manager.state.request_resource(self);
             Ok(())
         } else {
             self.resource_uuid().visit("Uuid", &mut region)?;

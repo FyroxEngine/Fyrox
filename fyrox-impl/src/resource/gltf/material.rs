@@ -413,7 +413,7 @@ async fn search_for_path(filename: &str, context: &TextureContext<'_>) -> Option
     match context.search_options {
         MaterialSearchOptions::MaterialsDirectory(directory) => Some(directory.join(filename)),
         MaterialSearchOptions::RecursiveUp => {
-            let io = context.resource_manager.resource_io();
+            let io = context.resource_manager.resource_io.clone();
             let mut texture_path = None;
             let mut path: PathBuf = context.model_path.to_owned();
             while let Some(parent) = path.parent() {
@@ -427,7 +427,7 @@ async fn search_for_path(filename: &str, context: &TextureContext<'_>) -> Option
             texture_path
         }
         MaterialSearchOptions::WorkingDirectory => {
-            let io = context.resource_manager.resource_io();
+            let io = context.resource_manager.resource_io.clone();
             let mut texture_path = None;
             let path = Path::new(".");
             if let Ok(iter) = io.walk_directory(path, usize::MAX).await {

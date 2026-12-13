@@ -127,7 +127,6 @@ impl EditorPlugin for EditorStatisticsPlugin {
         let loaded_assets = editor
             .engine
             .resource_manager
-            .state()
             .resources
             .safe_lock()
             .count_loaded_resources();

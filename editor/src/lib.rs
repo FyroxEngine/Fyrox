@@ -605,7 +605,6 @@ impl Editor {
         let (resource_event_sender, resource_event_receiver) = mpsc::channel();
         engine
             .resource_manager
-            .state()
             .event_broadcaster
             .add(resource_event_sender);
 
@@ -2040,7 +2039,7 @@ impl Editor {
         let registry_folder = engine.resource_manager.registry_folder();
         match FileSystemWatcher::new(&registry_folder, Duration::from_secs(1)) {
             Ok(watcher) => {
-                engine.resource_manager.state().set_watcher(Some(watcher));
+                engine.resource_manager.set_watcher(Some(watcher));
             }
             Err(e) => {
                 err!("Unable to create resource watcher. Reason {e:?}");
@@ -2049,7 +2048,6 @@ impl Editor {
 
         engine
             .resource_manager
-            .state()
             .resources
             .safe_lock()
             .destroy_unused_resources();
@@ -2753,10 +2751,7 @@ impl Editor {
 
     fn try_process_file_system_events(&mut self) {
         if self.focused {
-            self.engine
-                .resource_manager
-                .state()
-                .process_filesystem_events();
+            self.engine.resource_manager.process_filesystem_events();
         }
     }
 

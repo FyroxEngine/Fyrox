@@ -142,7 +142,7 @@ impl Control for MaterialFieldEditor {
                 && let Some(path) = self
                     .asset_selector_mixin
                     .resource_manager
-                    .resource_path(&self.material)
+                    .resource_path(self.material.as_ref())
             {
                 self.sender.send(Message::ShowInAssetBrowser(path));
             }
@@ -206,7 +206,7 @@ pub struct MaterialFieldEditorBuilder {
 }
 
 fn make_name(resource_manager: &ResourceManager, material: &MaterialResource) -> String {
-    let resource_path = resource_manager.state().resource_path(material.as_ref());
+    let resource_path = resource_manager.resource_path(material.as_ref());
     let header = material.header();
     match header.state {
         ResourceState::Ok { .. } => {

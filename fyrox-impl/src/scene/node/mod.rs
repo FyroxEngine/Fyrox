@@ -689,7 +689,6 @@ mod test {
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
 
         resource_manager
-            .state()
             .resource_registry
             .safe_lock()
             .set_path("test_output/resources.registry");
@@ -742,7 +741,7 @@ mod test {
             assert!(!mesh.surfaces()[0].material.is_modified());
             mesh.set_cast_shadows(false);
             save_scene(&mut derived, derived_asset_path);
-            let registry = resource_manager.state().resource_registry.clone();
+            let registry = resource_manager.resource_registry.clone();
             let mut registry = registry.safe_lock();
             let mut ctx = registry.modify();
             ctx.write_metadata(Uuid::new_v4(), derived_asset_path.to_path_buf())

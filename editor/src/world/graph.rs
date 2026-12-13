@@ -118,7 +118,7 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
     fn name_of(&self, node: ErasedHandle) -> Option<Cow<str>> {
         self.scene.graph.try_get_node(node.into()).ok().map(|n| {
             if let Some(resource) = n.resource()
-                && let Some(path) = self.resource_manager.resource_path(resource)
+                && let Some(path) = self.resource_manager.resource_path(resource.as_ref())
                 && let Some(file_name) = path.file_name()
             {
                 let name = format!("{} <{}>", n.name(), file_name.display());

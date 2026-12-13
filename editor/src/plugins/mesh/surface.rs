@@ -104,7 +104,7 @@ impl Control for SurfaceDataPropertyEditor {
                 && let Some(path) = self
                     .asset_selector_mixin
                     .resource_manager
-                    .resource_path(&self.surface_resource)
+                    .resource_path(self.surface_resource.as_ref())
                 && let Some(sender) = self.sender.as_ref()
             {
                 sender.send(Message::ShowInAssetBrowser(path));
@@ -116,7 +116,6 @@ impl Control for SurfaceDataPropertyEditor {
                 let path = if self
                     .asset_selector_mixin
                     .resource_manager
-                    .state()
                     .built_in_resources
                     .inner()
                     .contains_key(&item.path)

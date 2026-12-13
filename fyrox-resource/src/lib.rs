@@ -915,7 +915,6 @@ mod tests {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
-            .state()
             .resource_registry
             .safe_lock()
             .set_path(Path::new(TEST_FOLDER2).join("resources.registry"));
@@ -938,7 +937,6 @@ mod tests {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
-            .state()
             .resource_registry
             .safe_lock()
             .set_path(Path::new(TEST_FOLDER3).join("resources.registry"));
@@ -951,11 +949,11 @@ mod tests {
         assert_eq!(block_on(res1.clone()).unwrap().data_ref().data, 0);
         assert_eq!(block_on(res2.clone()).unwrap().data_ref().data, 1);
         let new_res1_path = resource_manager
-            .resource_io()
+            .resource_io
             .canonicalize_path(&make_file_path(TEST_FOLDER3, 3))
             .unwrap();
         let new_res2_path = resource_manager
-            .resource_io()
+            .resource_io
             .canonicalize_path(&make_file_path(TEST_FOLDER3, 4))
             .unwrap();
         block_on(resource_manager.move_resource(res1.as_ref(), &new_res1_path, true)).unwrap();

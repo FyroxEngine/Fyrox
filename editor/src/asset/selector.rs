@@ -290,9 +290,8 @@ impl<'a> AssetSelectorBuilder<'a> {
         resource_manager: ResourceManager,
         ctx: &mut BuildContext,
     ) -> Handle<AssetSelector> {
-        let state = resource_manager.state();
-        let loaders = state.loaders.safe_lock();
-        let registry = state.resource_registry.safe_lock();
+        let loaders = resource_manager.loaders.safe_lock();
+        let registry = resource_manager.resource_registry.safe_lock();
 
         let mut supported_resource_paths = loaders
             .iter()
@@ -320,23 +319,27 @@ impl<'a> AssetSelectorBuilder<'a> {
             .flatten()
             .collect::<Vec<_>>();
 
-        supported_resource_paths.extend(state.built_in_resources.inner().values().filter_map(
-            |res| {
-                let resource_state = res.resource.lock();
-                if self.asset_types.contains(
-                    &resource_state
-                        .state
-                        .data_ref()?
-                        .inner_ref()
-                        .type_info_ref()
-                        .type_uuid,
-                ) {
-                    Some(res.id.clone())
-                } else {
-                    None
-                }
-            },
-        ));
+        supported_resource_paths.extend(
+            resource_manager
+                .built_in_resources
+                .inner()
+                .values()
+                .filter_map(|res| {
+                    let resource_state = res.resource.lock();
+                    if self.asset_types.contains(
+                        &resource_state
+                            .state
+                            .data_ref()?
+                            .inner_ref()
+                            .type_info_ref()
+                            .type_uuid,
+                    ) {
+                        Some(res.id.clone())
+                    } else {
+                        None
+                    }
+                }),
+        );
 
         supported_resource_paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
 
@@ -585,7 +588,7 @@ impl<'a> AssetSelectorWindowBuilder<'a> {
         )
         .with_selected_asset_path(
             resource
-                .and_then(|resource| resource_manager.resource_path(resource))
+                .and_then(|resource| resource_manager.resource_path(resource.as_ref()))
                 .unwrap_or_default()
                 .into(),
         )

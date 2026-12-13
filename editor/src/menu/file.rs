@@ -325,7 +325,6 @@ impl FileMenu {
             },
         );
         let registry_dir = resource_manager
-            .state()
             .resource_registry
             .lock()
             .directory()

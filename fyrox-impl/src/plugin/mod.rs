@@ -350,7 +350,7 @@ impl<'a, 'b> PluginContext<'a, 'b> {
         let dyn_type_constructors = self.dyn_type_constructors.clone();
         let resource_manager = self.resource_manager.clone();
         let uuid = resource_manager.find::<Model>(&path).resource_uuid();
-        let io = resource_manager.resource_io();
+        let io = resource_manager.resource_io.clone();
 
         self.task_pool.spawn_plugin_task(
             {

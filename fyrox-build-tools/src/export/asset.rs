@@ -36,9 +36,8 @@ pub fn copy_and_convert_assets(
     convert: bool,
 ) -> io::Result<()> {
     if convert {
-        let rm = resource_manager.state();
-        let io = rm.resource_io.clone();
-        let loaders = rm.loaders.safe_lock();
+        let io = resource_manager.resource_io.clone();
+        let loaders = resource_manager.loaders.safe_lock();
         let mut tasks = Vec::new();
 
         // Iterate over the file system and try to convert all the supported resources.

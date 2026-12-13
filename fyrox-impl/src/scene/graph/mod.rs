@@ -2468,7 +2468,6 @@ mod test {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
         resource_manager
-            .state()
             .resource_registry
             .lock()
             .set_path(root.join("resources.registry"));

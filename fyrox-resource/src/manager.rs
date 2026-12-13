@@ -27,15 +27,8 @@ use crate::{
     Resource, TypedResourceData, UntypedResource,
     constructor::ResourceConstructorContainer,
     core::{
-        SafeLock, append_extension, err,
-        futures::future::join_all,
-        info,
-        io::FileError,
-        log::Log,
-        notify, ok_or_continue,
-        parking_lot::{Mutex, MutexGuard},
-        reflect::prelude::*,
-        task::TaskPool,
+        SafeLock, append_extension, err, futures::future::join_all, info, io::FileError, log::Log,
+        notify, ok_or_continue, parking_lot::Mutex, reflect::prelude::*, task::TaskPool,
         watcher::FileSystemWatcher,
     },
     entry::DEFAULT_RESOURCE_LIFETIME,
@@ -54,13 +47,13 @@ use fyrox_core::{
     futures::executor::block_on, make_relative_path, notify::Event, ok_or_return, some_or_continue,
     some_or_return,
 };
+use std::ops::Deref;
 use std::{
     fmt::{Debug, Display, Formatter},
     io::Error,
     marker::PhantomData,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
 };
 
 /// A set of resources that can be waited for.
@@ -99,8 +92,7 @@ pub struct ResourceManagerState {
     /// must be async, use task pool for this.
     pub resource_registry: Arc<Mutex<ResourceRegistry>>,
     pub resources: Mutex<ResourcesContainer>,
-
-    task_pool: Arc<TaskPool>,
+    pub task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
 }
 
@@ -121,7 +113,15 @@ pub struct ResourceManagerState {
 #[derive(Clone, Reflect)]
 #[reflect(hide_all, type_uuid = "d2acab72-67d4-4660-b198-096df3fa3c29")] // Inner content is hidden.
 pub struct ResourceManager {
-    state: Arc<Mutex<ResourceManagerState>>,
+    pub state: Arc<ResourceManagerState>,
+}
+
+impl Deref for ResourceManager {
+    type Target = ResourceManagerState;
+
+    fn deref(&self) -> &Self::Target {
+        &self.state
+    }
 }
 
 impl PartialEq for ResourceManager {
@@ -386,57 +386,15 @@ impl ResourceManager {
     /// Creates a resource manager with default settings and loaders.
     pub fn new(io: Arc<dyn ResourceIo>, task_pool: Arc<TaskPool>) -> Self {
         Self {
-            state: Arc::new(Mutex::new(ResourceManagerState::new(io, task_pool))),
+            state: Arc::new(ResourceManagerState::new(io, task_pool)),
         }
-    }
-
-    /// Returns a guarded reference to the internal state of resource manager. This is blocking
-    /// method and it may deadlock if used incorrectly (trying to get the state lock one more time
-    /// when there's an existing lock in the same thread, multi-threading-related deadlock and so on).
-    pub fn state(&self) -> MutexGuard<'_, ResourceManagerState> {
-        self.state.safe_lock()
-    }
-
-    /// Returns a guarded reference to the internal state of resource manager. This method will try
-    /// to acquire the state lock for the given time and if it fails, returns `None`.
-    pub fn try_get_state(&self, timeout: Duration) -> Option<MutexGuard<'_, ResourceManagerState>> {
-        self.state.try_lock_for(timeout)
     }
 
     /// The resource manager keeps a registry of available resources, and this registry must be loaded
     /// before any resources may be requested. This async method returns once the registry loading is complete
     /// and it returns true if the loading was successful. It returns false if loading failed.
     pub fn registry_is_loaded(&self) -> bool {
-        self.state()
-            .resource_registry
-            .safe_lock()
-            .status_flag()
-            .is_loaded()
-    }
-
-    /// Returns the ResourceIo used by this resource manager
-    pub fn resource_io(&self) -> Arc<dyn ResourceIo> {
-        let state = self.state();
-        state.resource_io.clone()
-    }
-
-    /// Returns the task pool used by this resource manager.
-    pub fn task_pool(&self) -> Arc<TaskPool> {
-        let state = self.state();
-        state.task_pool()
-    }
-
-    /// Returns an absolute path to the registry folder (absolute version of `./data` by default).
-    pub fn registry_folder(&self) -> PathBuf {
-        self.state().registry_folder()
-    }
-
-    /// Registers a new built-in resource, so it becomes accessible via [`Self::request`].
-    pub fn register_built_in_resource<T: TypedResourceData>(
-        &self,
-        resource: BuiltInResource<T>,
-    ) -> Option<UntypedBuiltInResource> {
-        self.state().register_built_in_resource(resource)
+        self.resource_registry.safe_lock().status_flag().is_loaded()
     }
 
     /// The same as [`Self::find`], but returns [`None`] if type UUID of `T` does not match the actual type UUID
@@ -449,16 +407,14 @@ impl ResourceManager {
     where
         T: TypedResourceData,
     {
-        let mut state = self.state();
-
-        let untyped = state.find(path.as_ref());
+        let untyped = self.state.find(path.as_ref());
 
         let data_type_uuid_matches = untyped
             .type_uuid_non_blocking()
             .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
 
         if !data_type_uuid_matches {
-            let has_loader_for_extension = state
+            let has_loader_for_extension = self
                 .loaders
                 .safe_lock()
                 .is_extension_matches_type::<T>(path.as_ref());
@@ -491,16 +447,15 @@ impl ResourceManager {
         T: TypedResourceData,
     {
         let path = path.as_ref();
-        let mut state = self.state();
 
-        let untyped = state.find(path);
+        let untyped = self.state.find(path);
 
         let data_type_uuid_matches = untyped
             .type_uuid_non_blocking()
             .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
 
         if !data_type_uuid_matches {
-            let has_loader_for_extension = state
+            let has_loader_for_extension = self
                 .loaders
                 .safe_lock()
                 .is_extension_matches_type::<T>(path);
@@ -534,9 +489,7 @@ impl ResourceManager {
     where
         T: TypedResourceData,
     {
-        let mut state = self.state();
-
-        let untyped = state.find_uuid(uuid);
+        let untyped = self.state.find_uuid(uuid);
 
         if let Some(type_uuid) = untyped.type_uuid_non_blocking()
             && type_uuid != <T as Reflect>::type_info().type_uuid
@@ -597,16 +550,15 @@ impl ResourceManager {
         T: TypedResourceData,
     {
         let path = path.as_ref();
-        let mut state = self.state();
 
-        let untyped = state.request(path);
+        let untyped = self.state.request(path);
 
         let data_type_uuid_matches = untyped
             .type_uuid_non_blocking()
             .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
 
         if !data_type_uuid_matches {
-            let has_loader_for_extension = state
+            let has_loader_for_extension = self
                 .loaders
                 .safe_lock()
                 .is_extension_matches_type::<T>(path);
@@ -667,9 +619,7 @@ impl ResourceManager {
     where
         T: TypedResourceData,
     {
-        let mut state = self.state();
-
-        state.request_resource(&mut resource.untyped);
+        self.state.request_resource(&mut resource.untyped);
 
         if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
             let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
@@ -690,9 +640,7 @@ impl ResourceManager {
     where
         T: TypedResourceData,
     {
-        let mut state = self.state();
-
-        state.add_resource(&mut resource.untyped);
+        self.state.add_resource(&mut resource.untyped);
 
         if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
             let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
@@ -716,12 +664,12 @@ impl ResourceManager {
     where
         T: TypedResourceData,
     {
-        let mut state = self.state();
-        let untyped = state.request(path.as_ref());
+        let untyped = self.state.request(path.as_ref());
         if untyped
             .type_uuid_non_blocking()
             .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid)
-            || state
+            || self
+                .state
                 .loaders
                 .safe_lock()
                 .is_extension_matches_type::<T>(path.as_ref())
@@ -735,41 +683,12 @@ impl ResourceManager {
         }
     }
 
-    /// Tries to fetch a path of the given untyped resource. The path may be missing in a few cases:
-    ///
-    /// 1) The resource is in invalid state (not in [`ResourceState::Ok`]).
-    /// 2) The resource wasn't registered in the resource registry.
-    /// 3) The resource registry wasn't loaded.
-    pub fn resource_path(&self, resource: impl AsRef<UntypedResource>) -> Option<PathBuf> {
-        self.state().resource_path(resource.as_ref())
-    }
-
-    /// Tries to fetch a resource path associated with the given UUID. Returns [`None`] if there's
-    /// no resource with the given UUID.
-    pub fn uuid_to_resource_path(&self, resource_uuid: Uuid) -> Option<PathBuf> {
-        self.state().uuid_to_resource_path(resource_uuid)
-    }
-
     /// Same as [`Self::request`], but returns untyped resource.
     pub fn request_untyped<P>(&self, path: P) -> UntypedResource
     where
         P: AsRef<Path>,
     {
-        self.state().request(path)
-    }
-
-    /// Tries to update the registry if possible on the current platform, and if not - try to load
-    /// an existing one. Some platforms do not have a file system, so the registry must be prepared
-    /// on a platform that **does** have it and then saved to be loaded later on. For example,
-    /// WebAssembly platform does not have a file system and the resource manager will try to load
-    /// an existing registry instead of updating it.
-    pub fn update_or_load_registry(&self) {
-        self.state().update_or_load_registry();
-    }
-
-    /// Adds a new resource loader of the given type.
-    pub fn add_loader<T: ResourceLoader>(&self, loader: T) -> Option<T> {
-        self.state().add_loader(loader)
+        self.state.request(path)
     }
 
     /// Registers a pair of resource type and its respective loader in the resource manager.
@@ -779,78 +698,19 @@ impl ResourceManager {
         L: ResourceLoader,
     {
         self.add_loader(loader);
-        self.state().constructors_container.add::<T>();
-    }
-
-    /// Add the given resource to the manager and registers the resource as an external resource with the given
-    /// path, updating the metadata file with the resource's UUID and updating the registry file with the resource's path.
-    /// Calling this should only be necessary after newly creating the file in the given path by saving the resource
-    /// to the file, otherwise the resource's path should already have been discovered by
-    /// [`ResourceManager::update_or_load_registry`].
-    /// If the manager already has a resource with this resource's UUID, return [`ResourceRegistrationError::AlreadyRegistered`].
-    pub fn register(
-        &self,
-        resource: UntypedResource,
-        path: impl AsRef<Path>,
-    ) -> Result<(), ResourceRegistrationError> {
-        self.state().register(resource, path)
+        self.constructors_container.add::<T>();
     }
 
     /// Checks whether the given resource path corresponds to a built-in resource or not.
     pub fn is_built_in_resource_path(&self, resource: impl AsRef<Path>) -> bool {
-        self.state()
+        self.state
             .built_in_resources
             .is_built_in_resource_path(resource)
     }
 
     /// Checks whether the given resource is a built-in resource instance or not.
     pub fn is_built_in_resource(&self, resource: impl AsRef<UntypedResource>) -> bool {
-        self.state()
-            .built_in_resources
-            .is_built_in_resource(resource)
-    }
-
-    /// Creates a resource movement context.
-    #[allow(clippy::await_holding_lock)]
-    pub async fn make_resource_move_context(
-        &self,
-        src_path: impl AsRef<Path>,
-        dest_path: impl AsRef<Path>,
-        overwrite_existing: bool,
-    ) -> Result<ResourceMoveContext, ResourceMovementError> {
-        self.state()
-            .make_resource_move_context(src_path, dest_path, overwrite_existing)
-            .await
-    }
-
-    /// Returns `true` if a resource at the `src_path` can be moved to the `dest_path`, false -
-    /// otherwise. Source path must be a valid resource path, and the dest path must have a valid
-    /// new directory part of the path.
-    #[allow(clippy::await_holding_lock)]
-    pub async fn can_resource_be_moved(
-        &self,
-        src_path: impl AsRef<Path>,
-        dest_path: impl AsRef<Path>,
-        overwrite_existing: bool,
-    ) -> bool {
-        self.state()
-            .can_resource_be_moved(src_path, dest_path, overwrite_existing)
-            .await
-    }
-
-    /// Tries to move a resource at the given path to the new path. The path of the resource must be
-    /// registered in the resource registry for the resource to be moveable. This method can also be
-    /// used to rename the source file of a resource.
-    #[allow(clippy::await_holding_lock)]
-    pub async fn move_resource_by_path(
-        &self,
-        src_path: impl AsRef<Path>,
-        dest_path: impl AsRef<Path>,
-        overwrite_existing: bool,
-    ) -> Result<(), ResourceMovementError> {
-        self.state()
-            .move_resource_by_path(src_path, dest_path, overwrite_existing)
-            .await
+        self.state.built_in_resources.is_built_in_resource(resource)
     }
 
     /// Attempts to move a resource from its current location to the new path. The resource must
@@ -862,7 +722,7 @@ impl ResourceManager {
         new_path: impl AsRef<Path>,
         overwrite_existing: bool,
     ) -> Result<(), ResourceMovementError> {
-        let resource_path = self.resource_path(resource).ok_or_else(|| {
+        let resource_path = self.resource_path(resource.as_ref()).ok_or_else(|| {
             FileError::Custom(
                 "Cannot move the resource because it does not have a path!".to_string(),
             )
@@ -876,31 +736,8 @@ impl ResourceManager {
     /// method! This method is asynchronous, it uses all available CPU power to reload resources as
     /// fast as possible.
     pub async fn reload_resources(&self) {
-        let resources = self.state().reload_resources();
+        let resources = self.state.reload_resources();
         join_all(resources).await;
-    }
-
-    /// Checks if there's a loader for the given resource path.
-    pub fn is_supported_resource(&self, path: &Path) -> bool {
-        self.state().is_supported_resource(path)
-    }
-
-    /// Checks if the given path is located inside the folder tracked by the resource registry.
-    pub fn is_path_in_registry(&self, path: &Path) -> bool {
-        self.state().is_path_in_registry(path)
-    }
-
-    /// Tries to move a folder to some other folder.
-    #[allow(clippy::await_holding_lock)]
-    pub async fn try_move_folder(
-        &self,
-        src_dir: &Path,
-        dest_dir: &Path,
-        overwrite_existing: bool,
-    ) -> Result<(), FolderMovementError> {
-        self.state()
-            .try_move_folder(src_dir, dest_dir, overwrite_existing)
-            .await
     }
 
     /// Tries to resave all the native resources registered in the resource registry. This method could
@@ -912,7 +749,7 @@ impl ResourceManager {
     pub async fn resave_native_resources(&self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let paths = self.state().collect_native_resources();
+            let paths = self.state.collect_native_resources();
             let resources = join_all(paths.iter().map(|path| self.request_untyped(path))).await;
             for (resource, path) in resources.into_iter().zip(paths) {
                 match resource {
@@ -1033,22 +870,11 @@ impl ResourceManagerState {
         paths
     }
 
-    /// Returns the task pool used by this resource manager.
-    pub fn task_pool(&self) -> Arc<TaskPool> {
-        self.task_pool.clone()
-    }
-
-    /// Set the IO source that the resource manager should use when
-    /// loading assets
-    pub fn set_resource_io(&mut self, resource_io: Arc<dyn ResourceIo>) {
-        self.resource_io = resource_io;
-    }
-
     /// Sets resource watcher which will track any modifications in file system and forcing
     /// the manager to reload changed resources. By default there is no watcher, since it
     /// may be an undesired effect to reload resources at runtime. This is very useful thing
     /// for fast iterative development.
-    pub fn set_watcher(&mut self, watcher: Option<FileSystemWatcher>) {
+    pub fn set_watcher(&self, watcher: Option<FileSystemWatcher>) {
         *self.watcher.safe_lock() = watcher;
     }
 
@@ -1059,7 +885,7 @@ impl ResourceManagerState {
     /// Handle events in the file system relating to adding, removing, or modifying resources.
     /// This may involve updating the registry to reflect changes to the resources, and it may
     /// involve creating new meta files for resources that are missing meta files.
-    pub fn process_filesystem_events(&mut self) {
+    pub fn process_filesystem_events(&self) {
         let mut modified_files = FxHashSet::default();
         while let Some(mut evt) = self.try_get_event() {
             if evt.need_rescan() {
@@ -1099,7 +925,7 @@ impl ResourceManagerState {
         }
     }
 
-    fn on_create_event(&mut self, path: Option<&PathBuf>) {
+    fn on_create_event(&self, path: Option<&PathBuf>) {
         let path = some_or_return!(path);
         let mut relative_path = ok_or_return!(fyrox_core::make_relative_path(path));
         if relative_path.is_dir() {
@@ -1192,7 +1018,7 @@ impl ResourceManagerState {
             }
         }
     }
-    fn on_remove_event(&mut self, path: Option<&PathBuf>) {
+    fn on_remove_event(&self, path: Option<&PathBuf>) {
         let path = some_or_return!(path);
         let mut relative_path = ok_or_return!(fyrox_core::make_relative_path(path));
         let ext = some_or_return!(relative_path.extension());
@@ -1256,7 +1082,7 @@ impl ResourceManagerState {
             }
         }
     }
-    fn on_file_content_event(&mut self, path: Option<&PathBuf>) {
+    fn on_file_content_event(&self, path: Option<&PathBuf>) {
         let path = some_or_return!(path);
         let mut relative_path = ok_or_return!(fyrox_core::make_relative_path(path));
         let ext = some_or_return!(relative_path.extension());
@@ -1316,7 +1142,7 @@ impl ResourceManagerState {
     ///
     /// Normally, this is called from `Engine::update()`.
     /// You should only call this manually if you don't use that method.
-    pub fn update(&mut self, dt: f32) {
+    pub fn update(&self, dt: f32) {
         self.resources.safe_lock().inner().retain_mut(|resource| {
             // One usage means that the resource has single owner, and that owner
             // is this container. Such resources have limited life time, if the time
@@ -1347,7 +1173,7 @@ impl ResourceManagerState {
         });
     }
 
-    fn add_resource_and_notify(&mut self, resource: UntypedResource) {
+    fn add_resource_and_notify(&self, resource: UntypedResource) {
         self.event_broadcaster
             .broadcast(ResourceEvent::Added(resource.clone()));
 
@@ -1371,7 +1197,7 @@ impl ResourceManagerState {
 
     /// Registers a new built-in resource, so it becomes accessible via [`Self::request`].
     pub fn register_built_in_resource<T: TypedResourceData>(
-        &mut self,
+        &self,
         resource: BuiltInResource<T>,
     ) -> Option<UntypedBuiltInResource> {
         self.built_in_resources.add(resource)
@@ -1382,7 +1208,7 @@ impl ResourceManagerState {
     /// If no resource is found, a new unloaded external resource is returned for the given UUID,
     /// because it is presumed that this is a real UUID for some resource that is not currently managed
     /// and therefore it should be added to the manager.
-    pub fn find_uuid(&mut self, uuid: Uuid) -> UntypedResource {
+    pub fn find_uuid(&self, uuid: Uuid) -> UntypedResource {
         if let Some(built_in_resource) = self.built_in_resources.find_by_uuid(uuid) {
             return built_in_resource.resource.clone();
         }
@@ -1404,7 +1230,7 @@ impl ResourceManagerState {
     ///
     /// Panics if the path is invalid, such as if it includes a directory that does not exist
     /// or contains invalid characters.
-    pub fn find<P>(&mut self, path: P) -> UntypedResource
+    pub fn find<P>(&self, path: P) -> UntypedResource
     where
         P: AsRef<Path>,
     {
@@ -1436,7 +1262,7 @@ impl ResourceManagerState {
     ///
     /// Panics if the path is invalid, such as if it includes a directory that does not exist
     /// or contains invalid characters.
-    pub fn request<P>(&mut self, path: P) -> UntypedResource
+    pub fn request<P>(&self, path: P) -> UntypedResource
     where
         P: AsRef<Path>,
     {
@@ -1451,7 +1277,7 @@ impl ResourceManagerState {
     }
 
     /// Tries to load the resource for the given UUID.
-    pub fn request_uuid(&mut self, uuid: Uuid) -> UntypedResource {
+    pub fn request_uuid(&self, uuid: Uuid) -> UntypedResource {
         let mut resource = uuid.into();
         self.request_resource(&mut resource);
         resource
@@ -1472,14 +1298,14 @@ impl ResourceManagerState {
     /// a resource, begin loading, and return the resource.
     /// If the given path does not correspond to any registered UUID,
     /// create and return an error resource.
-    fn find_or_load(&mut self, path: PathBuf) -> UntypedResource {
+    fn find_or_load(&self, path: PathBuf) -> UntypedResource {
         match self.find_by_resource_path(&path) {
             Some(existing) => existing.clone(),
             None => self.load_resource(path),
         }
     }
 
-    fn find_uuid_or_register_new(&mut self, path: PathBuf) -> Result<Uuid, LoadError> {
+    fn find_uuid_or_register_new(&self, path: PathBuf) -> Result<Uuid, LoadError> {
         let mut registry = self.resource_registry.safe_lock();
         if let Some(uuid) = registry.path_to_uuid(&path) {
             Ok(uuid)
@@ -1498,7 +1324,7 @@ impl ResourceManagerState {
         }
     }
 
-    fn load_resource(&mut self, path: PathBuf) -> UntypedResource {
+    fn load_resource(&self, path: PathBuf) -> UntypedResource {
         let uuid = match self.find_uuid_or_register_new(path.clone()) {
             Ok(uuid) => uuid,
             Err(err) => return UntypedResource::new_load_error(ResourceKind::External, path, err),
@@ -1649,7 +1475,7 @@ impl ResourceManagerState {
 
     /// Tries to load the given resource, based on the resource's UUID,
     /// and adds the resource to the manager if it is not already in the manager.
-    pub fn request_resource(&mut self, resource: &mut UntypedResource) {
+    pub fn request_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
             .safe_lock()
@@ -1686,7 +1512,7 @@ impl ResourceManagerState {
     /// Add the given resource to the resource manager, based on the resource's UUID,
     /// without initiating the loading of the resource. The given resource may be modified
     /// to be a reference to the shared data of an existing resource with the same UUID.
-    pub fn add_resource(&mut self, resource: &mut UntypedResource) {
+    pub fn add_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
             .safe_lock()
@@ -1720,7 +1546,7 @@ impl ResourceManagerState {
     /// Panics if the path is invalid, such as if it includes a directory that does not exist
     /// or contains invalid characters.
     pub fn register(
-        &mut self,
+        &self,
         resource: UntypedResource,
         path: impl AsRef<Path>,
     ) -> Result<(), ResourceRegistrationError> {
@@ -1749,7 +1575,7 @@ impl ResourceManagerState {
 
     /// Reloads a single resource. Does nothing in case of built-in resources.
     /// Log an error if the resource cannot be reloaded.
-    pub fn reload_resource(&mut self, resource: UntypedResource) {
+    pub fn reload_resource(&self, resource: UntypedResource) {
         if self.built_in_resources.is_built_in_resource(&resource) {
             return;
         }
@@ -1765,7 +1591,7 @@ impl ResourceManagerState {
 
     /// Reloads all resources in the container. Returns a list of resources that will be reloaded.
     /// You can use the list to wait until all resources are loading.
-    pub fn reload_resources(&mut self) -> Vec<UntypedResource> {
+    pub fn reload_resources(&self) -> Vec<UntypedResource> {
         let resources = self
             .resources
             .safe_lock()
@@ -1795,7 +1621,7 @@ impl ResourceManagerState {
     /// Tries to reload a resource at the given path, and returns true if a reload will
     /// actually begin. Returns false if the resource was already loading or
     /// cannot be reloaded.
-    pub fn try_reload_resource_from_path(&mut self, path: &Path) -> bool {
+    pub fn try_reload_resource_from_path(&self, path: &Path) -> bool {
         // Do not try to reload unsupported resources.
         if !self.loaders.safe_lock().is_supported_resource(path) {
             return false;
@@ -2135,7 +1961,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_set_watcher() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
         assert!(state.watcher.lock().is_none());
 
         let path = PathBuf::from("test.txt");
@@ -2149,7 +1975,7 @@ mod test {
     #[test]
     fn resource_manager_state_push() {
         std::fs::create_dir_all("data").expect("Could not create data directory.");
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         assert_eq!(state.resources.safe_lock().count_loaded_resources(), 0);
         assert_eq!(state.resources.safe_lock().count_pending_resources(), 0);
@@ -2191,7 +2017,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_loading_progress() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         assert_eq!(state.resources.safe_lock().loading_progress(), 100);
 
@@ -2207,7 +2033,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_find() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         let path = Path::new("foo.txt");
 
@@ -2221,7 +2047,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_resources() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         assert_eq!(state.resources.safe_lock().resources(), Vec::new());
 
@@ -2241,7 +2067,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_destroy_unused_resources() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         state
             .register(
@@ -2257,7 +2083,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_request() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
         let path = PathBuf::from("test.txt");
 
         let resource = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
@@ -2274,7 +2100,7 @@ mod test {
 
     #[test]
     fn resource_manager_state_get_wait_context() {
-        let mut state = new_resource_manager();
+        let state = new_resource_manager();
 
         let resource = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
         state.add_resource_and_notify(resource.clone());
@@ -2287,15 +2113,15 @@ mod test {
     fn resource_manager_new() {
         let manager = ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
 
-        assert!(manager.state.safe_lock().resources.safe_lock().is_empty());
-        assert!(manager.state().resources.safe_lock().is_empty());
+        assert!(manager.resources.safe_lock().is_empty());
+        assert!(manager.resources.safe_lock().is_empty());
     }
 
     #[test]
     fn resource_manager_register() {
         std::fs::create_dir_all("data2").expect("Could not create data directory.");
         let manager = ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
-        manager.state().resource_registry.lock().set_path("data2");
+        manager.resource_registry.lock().set_path("data2");
         let path = PathBuf::from("data2/test.txt");
         let metapath = append_extension(&path, ResourceMetadata::EXTENSION);
         remove_file_if_exists(&metapath).unwrap();
@@ -2306,7 +2132,7 @@ mod test {
 
         let metadata = block_on(ResourceMetadata::load_from_file_async(
             &metapath,
-            &*manager.resource_io(),
+            &*manager.resource_io,
         ))
         .expect("Reading meta file failed");
         assert_eq!(resource.resource_uuid(), metadata.resource_id);
@@ -2319,7 +2145,7 @@ mod test {
         assert_eq!(resource.resource_uuid(), uuid);
         let metadata = block_on(ResourceMetadata::load_from_file_async(
             &metapath,
-            &*manager.resource_io(),
+            &*manager.resource_io,
         ))
         .expect("Reading meta file failed");
         assert_eq!(metadata.resource_id, uuid);

@@ -302,7 +302,7 @@ async fn create_materials(
 
             material.set_property("diffuseColor", fbx_material.diffuse_color);
 
-            let io = resource_manager.resource_io();
+            let io = resource_manager.resource_io.clone();
 
             for (name, texture_handle) in fbx_material.textures.iter() {
                 let texture = fbx_scene.get(*texture_handle).as_texture()?;
