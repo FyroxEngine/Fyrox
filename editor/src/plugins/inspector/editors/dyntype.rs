@@ -271,7 +271,7 @@ impl PropertyEditorDefinition for DynTypePropertyEditorDefinition {
                     variant_selector,
                     value.value_ref().map(|s| s.type_uuid()),
                     ctx.environment.clone(),
-                    ctx.layer_index,
+                    ctx.layer_index + 1,
                     ctx.generate_property_string_values,
                     ctx.filter,
                     value,
