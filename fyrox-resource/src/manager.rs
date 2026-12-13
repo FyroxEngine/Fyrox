@@ -389,393 +389,6 @@ impl ResourceManager {
             state: Arc::new(ResourceManagerState::new(io, task_pool)),
         }
     }
-
-    /// The resource manager keeps a registry of available resources, and this registry must be loaded
-    /// before any resources may be requested. This async method returns once the registry loading is complete
-    /// and it returns true if the loading was successful. It returns false if loading failed.
-    pub fn registry_is_loaded(&self) -> bool {
-        self.resource_registry.safe_lock().status_flag().is_loaded()
-    }
-
-    /// The same as [`Self::find`], but returns [`None`] if type UUID of `T` does not match the actual type UUID
-    /// of the resource.
-    ///
-    /// ## Panic
-    ///
-    /// This method does not panic.
-    pub fn try_find<T>(&self, path: impl AsRef<Path>) -> Option<Resource<T>>
-    where
-        T: TypedResourceData,
-    {
-        let untyped = self.state.find(path.as_ref());
-
-        let data_type_uuid_matches = untyped
-            .type_uuid_non_blocking()
-            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
-
-        if !data_type_uuid_matches {
-            let has_loader_for_extension = self
-                .loaders
-                .safe_lock()
-                .is_extension_matches_type::<T>(path.as_ref());
-
-            if !has_loader_for_extension {
-                return None;
-            }
-        }
-
-        Some(Resource {
-            untyped,
-            phantom: PhantomData::<T>,
-        })
-    }
-
-    /// Find the resource for the given path without loading the resource.
-    /// A new unloaded resource is created if one does not already exist.
-    /// If the path is not in the registry then a new UUID is generated and
-    /// the path is added to the registry.
-    /// If the resource is not already loading, then it will be returned in
-    /// the [`ResourceState::Unloaded`] state, and [`Self::request_resource`] may
-    /// be used to begin the loading process.
-    ///
-    /// ## Panic
-    ///
-    /// This method will panic if type UUID of `T` does not match the actual type UUID of the resource. If this
-    /// is undesirable, use [`Self::try_find`] instead.
-    pub fn find<T>(&self, path: impl AsRef<Path>) -> Resource<T>
-    where
-        T: TypedResourceData,
-    {
-        let path = path.as_ref();
-
-        let untyped = self.state.find(path);
-
-        let data_type_uuid_matches = untyped
-            .type_uuid_non_blocking()
-            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
-
-        if !data_type_uuid_matches {
-            let has_loader_for_extension = self
-                .loaders
-                .safe_lock()
-                .is_extension_matches_type::<T>(path);
-
-            if !has_loader_for_extension {
-                panic!(
-                    "Unable to get a resource of type {} from {path:?}! The resource has no \
-                    associated loader for its extension and its actual data has some other \
-                    data type!",
-                    <T as Reflect>::type_info().type_uuid,
-                )
-            }
-        }
-
-        Resource {
-            untyped,
-            phantom: PhantomData::<T>,
-        }
-    }
-
-    /// Find the resource for the given UUID without loading the resource.
-    /// If the resource is not already loading, then it will be returned in
-    /// the [`ResourceState::Unloaded`] state, and [`Self::request_resource`] may
-    /// be used to begin the loading process.
-    ///
-    /// ## Panic
-    ///
-    /// This method will panic if type UUID of `T` does not match the actual type UUID of the resource. If this
-    /// is undesirable, use [`Self::try_find`] instead.
-    pub fn find_uuid<T>(&self, uuid: Uuid) -> Resource<T>
-    where
-        T: TypedResourceData,
-    {
-        let untyped = self.state.find_uuid(uuid);
-
-        if let Some(type_uuid) = untyped.type_uuid_non_blocking()
-            && type_uuid != <T as Reflect>::type_info().type_uuid
-        {
-            panic!(
-                "Unable to get a resource of type {} from {uuid} UUID! Its actual data has some other \
-                    data type with type UUID {type_uuid}!",
-                <T as Reflect>::type_info().type_uuid,
-            )
-        }
-
-        Resource {
-            untyped,
-            phantom: PhantomData::<T>,
-        }
-    }
-
-    /// Requests a resource of the given type located at the given path. This method is non-blocking, instead
-    /// it immediately returns the typed resource wrapper. Loading of the resource is managed automatically in
-    /// a separate thread (or thread pool) on PC, and JS micro-task (the same thread) on WebAssembly.
-    ///
-    /// ## Type Guarantees
-    ///
-    /// There's no strict guarantees that the requested resource will be of the requested type. This
-    /// is because the resource system is fully async and does not have access to type information in
-    /// most cases. Initial type checking is not very reliable and can be "fooled" pretty easily,
-    /// simply because it just checks if there's a registered loader for a specific extension.
-    ///
-    /// ## Sharing
-    ///
-    /// If the resource at the given path is already was requested (no matter in which state the actual resource
-    /// is), this method will return the existing instance. This way the resource manager guarantees that the actual
-    /// resource data will be loaded once, and it can be shared.
-    ///
-    /// ## Waiting
-    ///
-    /// If you need to wait until the resource is loaded, use `.await` on the result of the method. Every resource
-    /// implements `Future` trait and can be used in `async` contexts.
-    ///
-    /// ## Resource state
-    ///
-    /// Keep in mind, that the resource itself is a small state machine. It could be in three main states:
-    ///
-    /// - [`ResourceState::Pending`] - a resource is in the queue to load or still loading.
-    /// - [`ResourceState::LoadError`] - a resource is failed to load.
-    /// - [`ResourceState::Ok`] - a resource is successfully loaded.
-    ///
-    /// Actual resource state can be fetched by [`Resource::state`] method. If you know for sure that the resource
-    /// is already loaded, then you can use [`Resource::data_ref`] to obtain a reference to the actual resource data.
-    /// Keep in mind, that this method will panic if the resource non in `Ok` state.
-    ///
-    /// ## Panic
-    ///
-    /// This method will panic, if type UUID of `T` does not match the actual type UUID of the resource. If this
-    /// is undesirable, use [`Self::try_request`] instead.
-    pub fn request<T>(&self, path: impl AsRef<Path>) -> Resource<T>
-    where
-        T: TypedResourceData,
-    {
-        let path = path.as_ref();
-
-        let untyped = self.state.request(path);
-
-        let data_type_uuid_matches = untyped
-            .type_uuid_non_blocking()
-            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
-
-        if !data_type_uuid_matches {
-            let has_loader_for_extension = self
-                .loaders
-                .safe_lock()
-                .is_extension_matches_type::<T>(path);
-
-            if !has_loader_for_extension {
-                panic!(
-                    "Unable to get a resource of type {} from {path:?}! The resource has no \
-                    associated loader for its extension and its actual data has some other \
-                    data type!",
-                    <T as Reflect>::type_info().type_uuid,
-                )
-            }
-        }
-
-        Resource {
-            untyped,
-            phantom: PhantomData::<T>,
-        }
-    }
-
-    /// Requests that given resource should begin loading, if not already loading or loaded.
-    /// This method is non-blocking, instead it modifies the given resource and returns.
-    /// Loading of the resource is managed automatically in a separate thread (or thread pool) on PC,
-    /// and JS micro-task (the same thread) on WebAssembly.
-    ///
-    /// ## Type Guarantees
-    ///
-    /// There's no strict guarantees that the requested resource will be of the requested type. This
-    /// is because the resource system is fully async and does not have access to type information in
-    /// most cases. Initial type checking is not very reliable and can be "fooled" pretty easily,
-    /// simply because it just checks if there's a registered loader for a specific extension.
-    ///
-    /// ## Sharing
-    ///
-    /// If a resource with given resource's UUID was already requested (no matter in which state the actual resource
-    /// is), this method will modify the given resource to be a shared reference to the already loading resource.
-    /// This way the resource manager guarantees that the actual resource data will be loaded once, and it can be shared.
-    ///
-    /// ## Resource state
-    ///
-    /// Keep in mind, that the resource itself is a small state machine. It could be in these states:
-    ///
-    /// - [`ResourceState::Unloaded`] - a resource that has not started loading. Calling this method
-    ///   updates the resource into the `Pending` state.
-    /// - [`ResourceState::Pending`] - a resource is in the queue to load or still loading.
-    /// - [`ResourceState::LoadError`] - a resource is failed to load.
-    /// - [`ResourceState::Ok`] - a resource is successfully loaded.
-    ///
-    /// Actual resource state can be fetched by [`Resource::state`] method. If you know for sure that the resource
-    /// is already loaded, then you can use [`Resource::data_ref`] to obtain a reference to the actual resource data.
-    /// Keep in mind, that this method will panic if the resource non in `Ok` state.
-    ///
-    /// ## Panic
-    ///
-    /// This method will panic, if type UUID of `T` does not match the actual type UUID of the resource. If this
-    /// is undesirable, use [`Self::try_request`] instead.
-    pub fn request_resource<T>(&self, resource: &mut Resource<T>)
-    where
-        T: TypedResourceData,
-    {
-        self.state.request_resource(&mut resource.untyped);
-
-        if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
-            let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
-            if type_uuid != needed_type_uuid {
-                panic!(
-                    "Unable to get a resource of type {needed_type_uuid} from resource UUID {}! The resource is \
-                    loaded but its actual data has type {type_uuid}!",
-                    resource.resource_uuid(),
-                );
-            }
-        }
-    }
-
-    /// Add the given resource to the resource manager, based on the resource's UUID,
-    /// without initiating the loading of the resource. The given resource is modified
-    /// to be a reference to the shared data of an existing resource with the same UUID.
-    pub fn add_resource<T>(&self, resource: &mut Resource<T>)
-    where
-        T: TypedResourceData,
-    {
-        self.state.add_resource(&mut resource.untyped);
-
-        if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
-            let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
-            if type_uuid != needed_type_uuid {
-                panic!(
-                    "Unable to add a resource of type {needed_type_uuid} from resource UUID {}! The resource is \
-                    loaded but its actual data has type {type_uuid}!",
-                    resource.resource_uuid(),
-                );
-            }
-        }
-    }
-
-    /// The same as [`Self::request`], but returns [`None`] if type UUID of `T` does not match the actual type UUID
-    /// of the resource.
-    ///
-    /// ## Panic
-    ///
-    /// This method does not panic.
-    pub fn try_request<T>(&self, path: impl AsRef<Path>) -> Option<Resource<T>>
-    where
-        T: TypedResourceData,
-    {
-        let untyped = self.state.request(path.as_ref());
-        if untyped
-            .type_uuid_non_blocking()
-            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid)
-            || self
-                .state
-                .loaders
-                .safe_lock()
-                .is_extension_matches_type::<T>(path.as_ref())
-        {
-            Some(Resource {
-                untyped,
-                phantom: PhantomData::<T>,
-            })
-        } else {
-            None
-        }
-    }
-
-    /// Same as [`Self::request`], but returns untyped resource.
-    pub fn request_untyped<P>(&self, path: P) -> UntypedResource
-    where
-        P: AsRef<Path>,
-    {
-        self.state.request(path)
-    }
-
-    /// Registers a pair of resource type and its respective loader in the resource manager.
-    pub fn register_resource_type<T, L>(&self, loader: L)
-    where
-        T: TypedResourceData,
-        L: ResourceLoader,
-    {
-        self.add_loader(loader);
-        self.constructors_container.add::<T>();
-    }
-
-    /// Checks whether the given resource path corresponds to a built-in resource or not.
-    pub fn is_built_in_resource_path(&self, resource: impl AsRef<Path>) -> bool {
-        self.state
-            .built_in_resources
-            .is_built_in_resource_path(resource)
-    }
-
-    /// Checks whether the given resource is a built-in resource instance or not.
-    pub fn is_built_in_resource(&self, resource: impl AsRef<UntypedResource>) -> bool {
-        self.state.built_in_resources.is_built_in_resource(resource)
-    }
-
-    /// Attempts to move a resource from its current location to the new path. The resource must
-    /// be registered in the resource registry to be moveable. This method can also be used to
-    /// rename the source file of a resource.
-    pub async fn move_resource(
-        &self,
-        resource: impl AsRef<UntypedResource>,
-        new_path: impl AsRef<Path>,
-        overwrite_existing: bool,
-    ) -> Result<(), ResourceMovementError> {
-        let resource_path = self.resource_path(resource.as_ref()).ok_or_else(|| {
-            FileError::Custom(
-                "Cannot move the resource because it does not have a path!".to_string(),
-            )
-        })?;
-
-        self.move_resource_by_path(resource_path, new_path, overwrite_existing)
-            .await
-    }
-
-    /// Reloads all loaded resources. Normally it should never be called, because it is **very** heavy
-    /// method! This method is asynchronous, it uses all available CPU power to reload resources as
-    /// fast as possible.
-    pub async fn reload_resources(&self) {
-        let resources = self.state.reload_resources();
-        join_all(resources).await;
-    }
-
-    /// Tries to resave all the native resources registered in the resource registry. This method could
-    /// be useful for assets migration to a newer version.
-    ///
-    /// # Platform-specific
-    ///
-    /// Does nothing on WebAssembly.
-    pub async fn resave_native_resources(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let paths = self.state.collect_native_resources();
-            let resources = join_all(paths.iter().map(|path| self.request_untyped(path))).await;
-            for (resource, path) in resources.into_iter().zip(paths) {
-                match resource {
-                    Ok(resource) => match resource.save(&path) {
-                        Ok(_) => {
-                            info!("The {} resource was resaved successfully!", path.display());
-                        }
-                        Err(err) => {
-                            err!(
-                                "Unable to resave the {} resource. Reason: {:?}",
-                                path.display(),
-                                err
-                            )
-                        }
-                    },
-                    Err(err) => {
-                        err!(
-                            "Unable to resave the {} resource. Reason: {:?}",
-                            path.display(),
-                            err
-                        );
-                    }
-                }
-            }
-        }
-    }
 }
 
 impl ResourceManagerState {
@@ -868,6 +481,245 @@ impl ResourceManagerState {
             }
         }
         paths
+    }
+
+    /// Requests a resource of the given type located at the given path. This method is non-blocking, instead
+    /// it immediately returns the typed resource wrapper. Loading of the resource is managed automatically in
+    /// a separate thread (or thread pool) on PC, and JS micro-task (the same thread) on WebAssembly.
+    ///
+    /// ## Type Guarantees
+    ///
+    /// There's no strict guarantees that the requested resource will be of the requested type. This
+    /// is because the resource system is fully async and does not have access to type information in
+    /// most cases. Initial type checking is not very reliable and can be "fooled" pretty easily,
+    /// simply because it just checks if there's a registered loader for a specific extension.
+    ///
+    /// ## Sharing
+    ///
+    /// If the resource at the given path is already was requested (no matter in which state the actual resource
+    /// is), this method will return the existing instance. This way the resource manager guarantees that the actual
+    /// resource data will be loaded once, and it can be shared.
+    ///
+    /// ## Waiting
+    ///
+    /// If you need to wait until the resource is loaded, use `.await` on the result of the method. Every resource
+    /// implements `Future` trait and can be used in `async` contexts.
+    ///
+    /// ## Resource state
+    ///
+    /// Keep in mind, that the resource itself is a small state machine. It could be in three main states:
+    ///
+    /// - [`ResourceState::Pending`] - a resource is in the queue to load or still loading.
+    /// - [`ResourceState::LoadError`] - a resource is failed to load.
+    /// - [`ResourceState::Ok`] - a resource is successfully loaded.
+    ///
+    /// Actual resource state can be fetched by [`Resource::state`] method. If you know for sure that the resource
+    /// is already loaded, then you can use [`Resource::data_ref`] to obtain a reference to the actual resource data.
+    /// Keep in mind, that this method will panic if the resource non in `Ok` state.
+    ///
+    /// ## Panic
+    ///
+    /// This method will panic, if type UUID of `T` does not match the actual type UUID of the resource. If this
+    /// is undesirable, use [`Self::try_request`] instead.
+    pub fn request<T>(&self, path: impl AsRef<Path>) -> Resource<T>
+    where
+        T: TypedResourceData,
+    {
+        let path = path.as_ref();
+
+        let untyped = self.request_untyped(path);
+
+        let data_type_uuid_matches = untyped
+            .type_uuid_non_blocking()
+            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
+
+        if !data_type_uuid_matches {
+            let has_loader_for_extension = self
+                .loaders
+                .safe_lock()
+                .is_extension_matches_type::<T>(path);
+
+            if !has_loader_for_extension {
+                panic!(
+                    "Unable to get a resource of type {} from {path:?}! The resource has no \
+                    associated loader for its extension and its actual data has some other \
+                    data type!",
+                    <T as Reflect>::type_info().type_uuid,
+                )
+            }
+        }
+
+        Resource {
+            untyped,
+            phantom: PhantomData::<T>,
+        }
+    }
+
+    /// Requests that given resource should begin loading, if not already loading or loaded.
+    /// This method is non-blocking, instead it modifies the given resource and returns.
+    /// Loading of the resource is managed automatically in a separate thread (or thread pool) on PC,
+    /// and JS micro-task (the same thread) on WebAssembly.
+    ///
+    /// ## Type Guarantees
+    ///
+    /// There's no strict guarantees that the requested resource will be of the requested type. This
+    /// is because the resource system is fully async and does not have access to type information in
+    /// most cases. Initial type checking is not very reliable and can be "fooled" pretty easily,
+    /// simply because it just checks if there's a registered loader for a specific extension.
+    ///
+    /// ## Sharing
+    ///
+    /// If a resource with given resource's UUID was already requested (no matter in which state the actual resource
+    /// is), this method will modify the given resource to be a shared reference to the already loading resource.
+    /// This way the resource manager guarantees that the actual resource data will be loaded once, and it can be shared.
+    ///
+    /// ## Resource state
+    ///
+    /// Keep in mind, that the resource itself is a small state machine. It could be in these states:
+    ///
+    /// - [`ResourceState::Unloaded`] - a resource that has not started loading. Calling this method
+    ///   updates the resource into the `Pending` state.
+    /// - [`ResourceState::Pending`] - a resource is in the queue to load or still loading.
+    /// - [`ResourceState::LoadError`] - a resource is failed to load.
+    /// - [`ResourceState::Ok`] - a resource is successfully loaded.
+    ///
+    /// Actual resource state can be fetched by [`Resource::state`] method. If you know for sure that the resource
+    /// is already loaded, then you can use [`Resource::data_ref`] to obtain a reference to the actual resource data.
+    /// Keep in mind, that this method will panic if the resource non in `Ok` state.
+    ///
+    /// ## Panic
+    ///
+    /// This method will panic, if type UUID of `T` does not match the actual type UUID of the resource. If this
+    /// is undesirable, use [`Self::try_request`] instead.
+    pub fn request_resource<T>(&self, resource: &mut Resource<T>)
+    where
+        T: TypedResourceData,
+    {
+        self.request_untyped_resource(&mut resource.untyped);
+
+        if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
+            let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
+            if type_uuid != needed_type_uuid {
+                panic!(
+                    "Unable to get a resource of type {needed_type_uuid} from resource UUID {}! The resource is \
+                    loaded but its actual data has type {type_uuid}!",
+                    resource.resource_uuid(),
+                );
+            }
+        }
+    }
+
+    /// The same as [`Self::request`], but returns [`None`] if type UUID of `T` does not match the actual type UUID
+    /// of the resource.
+    ///
+    /// ## Panic
+    ///
+    /// This method does not panic.
+    pub fn try_request<T>(&self, path: impl AsRef<Path>) -> Option<Resource<T>>
+    where
+        T: TypedResourceData,
+    {
+        let untyped = self.request_untyped(path.as_ref());
+        if untyped
+            .type_uuid_non_blocking()
+            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid)
+            || self
+                .loaders
+                .safe_lock()
+                .is_extension_matches_type::<T>(path.as_ref())
+        {
+            Some(Resource {
+                untyped,
+                phantom: PhantomData::<T>,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Registers a pair of resource type and its respective loader in the resource manager.
+    pub fn register_resource_type<T, L>(&self, loader: L)
+    where
+        T: TypedResourceData,
+        L: ResourceLoader,
+    {
+        self.add_loader(loader);
+        self.constructors_container.add::<T>();
+    }
+
+    /// Checks whether the given resource path corresponds to a built-in resource or not.
+    pub fn is_built_in_resource_path(&self, resource: impl AsRef<Path>) -> bool {
+        self.built_in_resources.is_built_in_resource_path(resource)
+    }
+
+    /// Checks whether the given resource is a built-in resource instance or not.
+    pub fn is_built_in_resource(&self, resource: impl AsRef<UntypedResource>) -> bool {
+        self.built_in_resources.is_built_in_resource(resource)
+    }
+
+    /// Tries to resave all the native resources registered in the resource registry. This method could
+    /// be useful for assets migration to a newer version.
+    ///
+    /// # Platform-specific
+    ///
+    /// Does nothing on WebAssembly.
+    pub async fn resave_native_resources(&self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let paths = self.collect_native_resources();
+            let resources = join_all(paths.iter().map(|path| self.request_untyped(path))).await;
+            for (resource, path) in resources.into_iter().zip(paths) {
+                match resource {
+                    Ok(resource) => match resource.save(&path) {
+                        Ok(_) => {
+                            info!("The {} resource was resaved successfully!", path.display());
+                        }
+                        Err(err) => {
+                            err!(
+                                "Unable to resave the {} resource. Reason: {:?}",
+                                path.display(),
+                                err
+                            )
+                        }
+                    },
+                    Err(err) => {
+                        err!(
+                            "Unable to resave the {} resource. Reason: {:?}",
+                            path.display(),
+                            err
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Add the given resource to the resource manager, based on the resource's UUID,
+    /// without initiating the loading of the resource. The given resource is modified
+    /// to be a reference to the shared data of an existing resource with the same UUID.
+    pub fn add_resource<T>(&self, resource: &mut Resource<T>)
+    where
+        T: TypedResourceData,
+    {
+        self.add_untyped_resource(&mut resource.untyped);
+
+        if let Some(type_uuid) = resource.untyped.type_uuid_non_blocking() {
+            let needed_type_uuid = <T as Reflect>::type_info().type_uuid;
+            if type_uuid != needed_type_uuid {
+                panic!(
+                    "Unable to add a resource of type {needed_type_uuid} from resource UUID {}! The resource is \
+                    loaded but its actual data has type {type_uuid}!",
+                    resource.resource_uuid(),
+                );
+            }
+        }
+    }
+
+    /// The resource manager keeps a registry of available resources, and this registry must be loaded
+    /// before any resources may be requested. This async method returns once the registry loading is complete
+    /// and it returns true if the loading was successful. It returns false if loading failed.
+    pub fn is_registry_loaded(&self) -> bool {
+        self.resource_registry.safe_lock().status_flag().is_loaded()
     }
 
     /// Sets resource watcher which will track any modifications in file system and forcing
@@ -1195,7 +1047,7 @@ impl ResourceManagerState {
         })
     }
 
-    /// Registers a new built-in resource, so it becomes accessible via [`Self::request`].
+    /// Registers a new built-in resource, so it becomes accessible via [`Self::request_untyped`].
     pub fn register_built_in_resource<T: TypedResourceData>(
         &self,
         resource: BuiltInResource<T>,
@@ -1208,7 +1060,7 @@ impl ResourceManagerState {
     /// If no resource is found, a new unloaded external resource is returned for the given UUID,
     /// because it is presumed that this is a real UUID for some resource that is not currently managed
     /// and therefore it should be added to the manager.
-    pub fn find_uuid(&self, uuid: Uuid) -> UntypedResource {
+    pub fn find_untyped_by_uuid(&self, uuid: Uuid) -> UntypedResource {
         if let Some(built_in_resource) = self.built_in_resources.find_by_uuid(uuid) {
             return built_in_resource.resource.clone();
         }
@@ -1222,6 +1074,116 @@ impl ResourceManagerState {
         }
     }
 
+    /// Find the resource for the given UUID without loading the resource.
+    /// If the resource is not already loading, then it will be returned in
+    /// the [`ResourceState::Unloaded`] state, and [`Self::request_untyped_resource`] may
+    /// be used to begin the loading process.
+    ///
+    /// ## Panic
+    ///
+    /// This method will panic if type UUID of `T` does not match the actual type UUID of the resource. If this
+    /// is undesirable, use [`Self::try_find`] instead.
+    pub fn find_by_uuid<T>(&self, uuid: Uuid) -> Resource<T>
+    where
+        T: TypedResourceData,
+    {
+        let untyped = self.find_untyped_by_uuid(uuid);
+
+        if let Some(type_uuid) = untyped.type_uuid_non_blocking()
+            && type_uuid != <T as Reflect>::type_info().type_uuid
+        {
+            panic!(
+                "Unable to get a resource of type {} from {uuid} UUID! Its actual data has some other \
+                    data type with type UUID {type_uuid}!",
+                <T as Reflect>::type_info().type_uuid,
+            )
+        }
+
+        Resource {
+            untyped,
+            phantom: PhantomData::<T>,
+        }
+    }
+
+    /// The same as [`Self::find`], but returns [`None`] if type UUID of `T` does not match the actual type UUID
+    /// of the resource.
+    ///
+    /// ## Panic
+    ///
+    /// This method does not panic.
+    pub fn try_find<T>(&self, path: impl AsRef<Path>) -> Option<Resource<T>>
+    where
+        T: TypedResourceData,
+    {
+        let untyped = self.find_untyped(path.as_ref());
+
+        let data_type_uuid_matches = untyped
+            .type_uuid_non_blocking()
+            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
+
+        if !data_type_uuid_matches {
+            let has_loader_for_extension = self
+                .loaders
+                .safe_lock()
+                .is_extension_matches_type::<T>(path.as_ref());
+
+            if !has_loader_for_extension {
+                return None;
+            }
+        }
+
+        Some(Resource {
+            untyped,
+            phantom: PhantomData::<T>,
+        })
+    }
+
+    /// Find the resource for the given path without loading the resource.
+    /// A new unloaded resource is created if one does not already exist.
+    /// If the path is not in the registry then a new UUID is generated and
+    /// the path is added to the registry.
+    /// If the resource is not already loading, then it will be returned in
+    /// the [`ResourceState::Unloaded`] state, and [`Self::request_untyped_resource`] may
+    /// be used to begin the loading process.
+    ///
+    /// ## Panic
+    ///
+    /// This method will panic if type UUID of `T` does not match the actual type UUID of the resource. If this
+    /// is undesirable, use [`Self::try_find`] instead.
+    pub fn find<T>(&self, path: impl AsRef<Path>) -> Resource<T>
+    where
+        T: TypedResourceData,
+    {
+        let path = path.as_ref();
+
+        let untyped = self.find_untyped(path);
+
+        let data_type_uuid_matches = untyped
+            .type_uuid_non_blocking()
+            .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid);
+
+        if !data_type_uuid_matches {
+            let has_loader_for_extension = self
+                .loaders
+                .safe_lock()
+                .is_extension_matches_type::<T>(path);
+
+            if !has_loader_for_extension {
+                panic!(
+                    "Unable to get a resource of type {} from {path:?}! The resource has no \
+                    associated loader for its extension and its actual data has some other \
+                    data type!",
+                    <T as Reflect>::type_info().type_uuid,
+                )
+            }
+        }
+
+        Resource {
+            untyped,
+            phantom: PhantomData::<T>,
+        }
+    }
+
     /// Searches the resource manager and the registry to find a resource with the given path,
     /// including built-in resources. If no resource is found, a new UUID is generated and the
     /// path is added to the registry and an unloaded resource is returned.
@@ -1230,7 +1192,7 @@ impl ResourceManagerState {
     ///
     /// Panics if the path is invalid, such as if it includes a directory that does not exist
     /// or contains invalid characters.
-    pub fn find<P>(&self, path: P) -> UntypedResource
+    pub fn find_untyped<P>(&self, path: P) -> UntypedResource
     where
         P: AsRef<Path>,
     {
@@ -1262,7 +1224,7 @@ impl ResourceManagerState {
     ///
     /// Panics if the path is invalid, such as if it includes a directory that does not exist
     /// or contains invalid characters.
-    pub fn request<P>(&self, path: P) -> UntypedResource
+    pub fn request_untyped<P>(&self, path: P) -> UntypedResource
     where
         P: AsRef<Path>,
     {
@@ -1279,7 +1241,7 @@ impl ResourceManagerState {
     /// Tries to load the resource for the given UUID.
     pub fn request_uuid(&self, uuid: Uuid) -> UntypedResource {
         let mut resource = uuid.into();
-        self.request_resource(&mut resource);
+        self.request_untyped_resource(&mut resource);
         resource
     }
 
@@ -1475,7 +1437,7 @@ impl ResourceManagerState {
 
     /// Tries to load the given resource, based on the resource's UUID,
     /// and adds the resource to the manager if it is not already in the manager.
-    pub fn request_resource(&self, resource: &mut UntypedResource) {
+    pub fn request_untyped_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
             .safe_lock()
@@ -1512,7 +1474,7 @@ impl ResourceManagerState {
     /// Add the given resource to the resource manager, based on the resource's UUID,
     /// without initiating the loading of the resource. The given resource may be modified
     /// to be a reference to the shared data of an existing resource with the same UUID.
-    pub fn add_resource(&self, resource: &mut UntypedResource) {
+    pub fn add_untyped_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
             .safe_lock()
@@ -2089,10 +2051,10 @@ mod test {
         let resource = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
         state.register(resource.clone(), &path).unwrap();
 
-        let res = state.request(&path);
+        let res = state.request_untyped(&path);
         assert_eq!(res, resource);
 
-        let res = state.request(path);
+        let res = state.request_untyped(path);
 
         assert_eq!(res.kind(), ResourceKind::External);
         assert!(!res.is_loading());

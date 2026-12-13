@@ -344,7 +344,7 @@ impl UntypedResource {
                 .get::<ResourceManager>()
                 .expect("Resource manager must be available when deserializing resources!")
                 .clone();
-            resource_manager.state.request_resource(self);
+            resource_manager.state.request_untyped_resource(self);
             Ok(())
         } else {
             self.resource_uuid().visit("Uuid", &mut region)?;

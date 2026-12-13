@@ -374,7 +374,7 @@ impl<'a, 'b> PluginContext<'a, 'b> {
                 match result {
                     Ok((mut scene, data)) => {
                         if is_derived {
-                            let model = ctx.resource_manager.find_uuid::<Model>(uuid);
+                            let model = ctx.resource_manager.find_by_uuid::<Model>(uuid);
                             // Create a resource, that will point to the scene we've loaded the
                             // scene from and force scene nodes to inherit data from them.
                             let data = Model {

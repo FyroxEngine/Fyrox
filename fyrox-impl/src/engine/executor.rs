@@ -274,7 +274,7 @@ fn run_headless(
     let is_running = Cell::new(true);
 
     while is_running.get() {
-        if !engine.plugins_enabled && engine.resource_manager.registry_is_loaded() {
+        if !engine.plugins_enabled && engine.resource_manager.is_registry_loaded() {
             engine.enable_plugins(
                 override_scene,
                 true,
@@ -346,7 +346,7 @@ fn run_normal(
             &mut lag,
         );
 
-        if !engine.plugins_enabled && engine.resource_manager.registry_is_loaded() {
+        if !engine.plugins_enabled && engine.resource_manager.is_registry_loaded() {
             engine.enable_plugins(
                 override_scene.as_deref(),
                 true,

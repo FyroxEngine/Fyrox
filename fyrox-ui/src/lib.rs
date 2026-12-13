@@ -3575,7 +3575,7 @@ impl UserInterface {
         resource_manager: ResourceManager,
         io: &dyn ResourceIo,
     ) -> Result<(Self, Vec<u8>), VisitError> {
-        if !resource_manager.registry_is_loaded() {
+        if !resource_manager.is_registry_loaded() {
             return Err("The resource registry is unavailable!".to_string().into());
         }
         let (mut ui, data) = {
