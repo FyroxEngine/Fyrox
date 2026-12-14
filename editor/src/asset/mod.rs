@@ -34,8 +34,8 @@ use crate::{
     fyrox::{
         asset::{event::ResourceEvent, manager::ResourceManager, options::BaseImportOptions},
         core::{
-            MutexSafeLock, append_extension, color::Color, err, futures::executor::block_on,
-            log::Log, make_relative_path, ok_or_continue, pool::Handle, some_or_continue,
+            append_extension, color::Color, err, futures::executor::block_on, log::Log,
+            make_relative_path, ok_or_continue, pool::Handle, some_or_continue,
         },
         engine::Engine,
         graph::SceneGraph,
@@ -168,7 +168,7 @@ fn is_supported_resource(ext: &OsStr, resource_manager: &ResourceManager) -> boo
 
     resource_manager
         .loaders
-        .safe_lock()
+        .safe_read()
         .iter()
         .any(|loader| loader.supports_extension(ext))
 }
@@ -816,7 +816,7 @@ impl AssetBrowser {
                     extension: &OsStr,
                     resource_manager: &ResourceManager,
                 ) -> Option<Box<dyn BaseImportOptions>> {
-                    let loaders = resource_manager.loaders.safe_lock();
+                    let loaders = resource_manager.loaders.safe_read();
                     for loader in loaders.iter() {
                         if loader.supports_extension(&extension.to_string_lossy()) {
                             return loader.default_import_options();

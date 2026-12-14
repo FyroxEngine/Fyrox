@@ -81,7 +81,7 @@ impl ResourceWaitContext {
 /// Internal state of the resource manager.
 pub struct ResourceManagerState {
     /// A set of resource loaders. Use this field to register your own resource loader.
-    pub loaders: Arc<Mutex<ResourceLoadersContainer>>,
+    pub loaders: Arc<RwLock<ResourceLoadersContainer>>,
     /// Event broadcaster can be used to "subscribe" for events happening inside the manager.
     pub event_broadcaster: ResourceEventBroadcaster,
     /// A container for resource constructors.
@@ -92,7 +92,9 @@ pub struct ResourceManagerState {
     pub resource_io: Arc<dyn ResourceIo>,
     /// Resource registry, contains associations `UUID -> File Path`.
     pub resource_registry: Arc<RwLock<ResourceRegistry>>,
+    /// The place where all the resources are located.
     pub resources: Mutex<ResourcesContainer>,
+    /// Task pool for async task management.
     pub task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
 }
@@ -470,7 +472,7 @@ impl ResourceManagerState {
     /// Tries to find all the native resources registered in the resource registry, returns a collection
     /// of paths to such resources.
     pub fn collect_paths_of_native_resources(&self) -> Vec<PathBuf> {
-        let loaders = self.loaders.safe_lock();
+        let loaders = self.loaders.safe_read();
         let registry = self.resource_registry.safe_read();
         let mut paths = Vec::new();
         for entry in registry.inner().values() {
@@ -537,7 +539,7 @@ impl ResourceManagerState {
         if !data_type_uuid_matches {
             let has_loader_for_extension = self
                 .loaders
-                .safe_lock()
+                .safe_read()
                 .is_extension_matches_type::<T>(path);
 
             if !has_loader_for_extension {
@@ -626,7 +628,7 @@ impl ResourceManagerState {
             .is_some_and(|uuid| uuid == <T as Reflect>::type_info().type_uuid)
             || self
                 .loaders
-                .safe_lock()
+                .safe_read()
                 .is_extension_matches_type::<T>(path.as_ref())
         {
             Some(Resource {
@@ -829,7 +831,7 @@ impl ResourceManagerState {
             }
         } else if self
             .loaders
-            .safe_lock()
+            .safe_read()
             .is_supported_resource(&relative_path)
         {
             Self::on_new_resource_file(
@@ -997,7 +999,7 @@ impl ResourceManagerState {
             }
         } else if self
             .loaders
-            .safe_lock()
+            .safe_read()
             .is_supported_resource(&relative_path)
             && self.try_reload_resource_from_path(&relative_path)
         {
@@ -1142,7 +1144,7 @@ impl ResourceManagerState {
         if !data_type_uuid_matches {
             let has_loader_for_extension = self
                 .loaders
-                .safe_lock()
+                .safe_read()
                 .is_extension_matches_type::<T>(path.as_ref());
 
             if !has_loader_for_extension {
@@ -1183,7 +1185,7 @@ impl ResourceManagerState {
         if !data_type_uuid_matches {
             let has_loader_for_extension = self
                 .loaders
-                .safe_lock()
+                .safe_read()
                 .is_extension_matches_type::<T>(path);
 
             if !has_loader_for_extension {
@@ -1353,7 +1355,7 @@ impl ResourceManagerState {
 
             // Try to find a loader for the resource.
             let loader_future = loaders
-                .safe_lock()
+                .safe_read()
                 .loader_for(&path)
                 .map(|loader| loader.load(path.clone(), io));
 
@@ -1452,7 +1454,7 @@ impl ResourceManagerState {
 
     /// Adds a new resource loader of the given type.
     pub fn add_loader<T: ResourceLoader>(&self, loader: T) -> Option<T> {
-        self.loaders.safe_lock().set(loader)
+        self.loaders.safe_write().set(loader)
     }
 
     /// Tries to load the given resource, based on the resource's UUID,
@@ -1609,7 +1611,7 @@ impl ResourceManagerState {
     /// cannot be reloaded.
     pub fn try_reload_resource_from_path(&self, path: &Path) -> bool {
         // Do not try to reload unsupported resources.
-        if !self.loaders.safe_lock().is_supported_resource(path) {
+        if !self.loaders.safe_read().is_supported_resource(path) {
             return false;
         }
 
@@ -1781,7 +1783,7 @@ impl ResourceManagerState {
         let ext = some_or_return!(ext.to_str(), false);
 
         self.loaders
-            .safe_lock()
+            .safe_read()
             .iter()
             .any(|loader| loader.supports_extension(ext))
     }
@@ -1939,7 +1941,7 @@ mod test {
         let state = new_resource_manager();
 
         assert!(state.resources.safe_lock().is_empty());
-        assert!(state.loaders.safe_lock().is_empty());
+        assert!(state.loaders.safe_read().is_empty());
         assert!(state.built_in_resources.is_empty());
         assert!(state.constructors_container.is_empty());
         assert!(state.watcher.lock().is_none());

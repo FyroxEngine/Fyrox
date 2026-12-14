@@ -40,7 +40,6 @@ use crate::{
         untyped::ResourceKind,
     },
     core::{
-        MutexSafeLock,
         algebra::Vector2,
         err,
         futures::{executor::block_on, future::join_all},
@@ -113,6 +112,7 @@ use crate::{
 use fxhash::{FxHashMap, FxHashSet};
 use fyrox_animation::AnimationTracksData;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{NameProvider, info};
 use fyrox_graph::dependency::ResourceDependencyGraph;
 use fyrox_graphics::server::SharedGraphicsServer;
@@ -1281,7 +1281,7 @@ pub(crate) fn initialize_resource_manager_loaders(
         .add::<AnimationTracksData>();
     resource_manager.constructors_container.add::<Style>();
 
-    let mut loaders = resource_manager.loaders.safe_lock();
+    let mut loaders = resource_manager.loaders.safe_write();
     let gltf_loader = super::resource::gltf::GltfLoader {
         resource_manager: resource_manager.clone(),
         default_import_options: Default::default(),

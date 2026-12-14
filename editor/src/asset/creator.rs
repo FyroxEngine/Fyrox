@@ -44,6 +44,7 @@ use crate::{
     message::MessageSender,
 };
 use fyrox::core::err;
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::core::uuid::Uuid;
 use fyrox::gui::button::Button;
 use fyrox::gui::list_view::ListView;
@@ -197,7 +198,7 @@ impl ResourceCreator {
                 .supported_resource_data_uuids
                 .get(self.selected.unwrap_or_default())
             {
-                let loaders = engine.resource_manager.loaders.safe_lock();
+                let loaders = engine.resource_manager.loaders.safe_write();
                 if let Some(loader) = loaders
                     .iter()
                     .find(|loader| &loader.data_type_uuid() == data_type_uuid)

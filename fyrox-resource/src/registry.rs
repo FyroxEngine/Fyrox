@@ -22,14 +22,16 @@
 //! resource used in your game. See [`ResourceRegistry`] docs for more info.
 
 use crate::{
-    core::{append_extension, err, info, io::FileError, ok_or_return, parking_lot::Mutex, warn},
+    core::{append_extension, err, info, io::FileError, ok_or_return, warn},
     io::ResourceIo,
     loader::ResourceLoadersContainer,
     metadata::ResourceMetadata,
 };
 use fxhash::FxHashSet;
+use fyrox_core::futures::executor::block_on;
+use fyrox_core::parking_lot::RwLock;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::uuid::Uuid;
-use fyrox_core::{MutexSafeLock, futures::executor::block_on};
 use ron::ser::PrettyConfig;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
@@ -418,7 +420,7 @@ impl ResourceRegistry {
     /// given directory, and if there's a loader for it, "remember" the resource.
     pub async fn scan(
         resource_io: Arc<dyn ResourceIo>,
-        loaders: Arc<Mutex<ResourceLoadersContainer>>,
+        loaders: Arc<RwLock<ResourceLoadersContainer>>,
         root: impl AsRef<Path>,
         excluded_folders: FxHashSet<PathBuf>,
     ) -> RegistryContainer {
@@ -466,7 +468,7 @@ impl ResourceRegistry {
                 continue;
             }
 
-            if !loaders.safe_lock().is_supported_resource(&path) {
+            if !loaders.safe_read().is_supported_resource(&path) {
                 continue;
             }
 

@@ -27,7 +27,7 @@ use crate::{
     fyrox::{
         asset::{Resource, TypedResourceData, manager::ResourceManager, untyped::UntypedResource},
         core::{
-            MutexSafeLock, PhantomDataSendSync,
+            PhantomDataSendSync,
             log::Log,
             pool::{Handle, HandlesVecExtension},
             reflect::prelude::*,
@@ -291,7 +291,7 @@ impl<'a> AssetSelectorBuilder<'a> {
         resource_manager: ResourceManager,
         ctx: &mut BuildContext,
     ) -> Handle<AssetSelector> {
-        let loaders = resource_manager.loaders.safe_lock();
+        let loaders = resource_manager.loaders.safe_read();
         let registry = resource_manager.resource_registry.safe_read();
 
         let mut supported_resource_paths = loaders

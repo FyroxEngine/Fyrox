@@ -21,8 +21,9 @@
 //! Asset processing module.
 
 use crate::export::utils;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{
-    MutexSafeLock, futures::executor, futures::future::join_all, log::Log, platform::TargetPlatform,
+    futures::executor, futures::future::join_all, log::Log, platform::TargetPlatform,
 };
 use fyrox_resource::manager::ResourceManager;
 use std::{fs, io, path::Path};
@@ -37,7 +38,7 @@ pub fn copy_and_convert_assets(
 ) -> io::Result<()> {
     if convert {
         let io = resource_manager.resource_io.clone();
-        let loaders = resource_manager.loaders.safe_lock();
+        let loaders = resource_manager.loaders.safe_read();
         let mut tasks = Vec::new();
 
         // Iterate over the file system and try to convert all the supported resources.

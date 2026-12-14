@@ -24,6 +24,7 @@ use crate::entry::{DEFAULT_RESOURCE_LIFETIME, TimedEntry};
 use crate::untyped::UntypedResource;
 use fyrox_core::uuid::Uuid;
 
+/// Container for untyped resources.
 #[derive(Default)]
 pub struct ResourcesContainer {
     resources: Vec<TimedEntry<UntypedResource>>,

@@ -750,10 +750,11 @@ mod tests {
         registry::ResourceRegistry,
         state::LoadError,
     };
+    use fyrox_core::parking_lot::RwLock;
     use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_core::{
-        append_extension, futures::executor::block_on, io::FileError, parking_lot::Mutex,
-        reflect::prelude::*, task::TaskPool, visitor::prelude::*,
+        append_extension, futures::executor::block_on, io::FileError, reflect::prelude::*,
+        task::TaskPool, visitor::prelude::*,
     };
     use ron::ser::PrettyConfig;
     use serde::{Deserialize, Serialize};
@@ -895,7 +896,7 @@ mod tests {
 
         let mut loaders = ResourceLoadersContainer::new();
         loaders.set(MyDataLoader {});
-        let loaders = Arc::new(Mutex::new(loaders));
+        let loaders = Arc::new(RwLock::new(loaders));
 
         let registry = block_on(ResourceRegistry::scan(
             io,

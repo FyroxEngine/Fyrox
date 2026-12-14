@@ -436,7 +436,7 @@ impl AssetItemContextMenu {
                                 }
                             } else if let Some(data) = built_in.resource.lock().state.data_mut() {
                                 let loaders = engine.resource_manager.loaders.clone();
-                                let loaders = loaders.lock();
+                                let loaders = loaders.safe_read();
 
                                 if let Some(loader) = loaders.loader_for_data_type(
                                     data.inner_ref().type_info_ref().type_uuid,
