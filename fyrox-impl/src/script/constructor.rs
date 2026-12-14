@@ -22,7 +22,7 @@
 
 use crate::{
     core::{
-        SafeLock,
+        MutexSafeLock,
         parking_lot::{Mutex, MutexGuard},
         uuid::Uuid,
     },

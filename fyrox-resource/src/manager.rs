@@ -27,8 +27,8 @@ use crate::{
     Resource, TypedResourceData, UntypedResource,
     constructor::ResourceConstructorContainer,
     core::{
-        SafeLock, append_extension, err, futures::future::join_all, info, io::FileError, log::Log,
-        notify, ok_or_continue, parking_lot::Mutex, reflect::prelude::*, task::TaskPool,
+        MutexSafeLock, append_extension, err, futures::future::join_all, info, io::FileError,
+        log::Log, notify, ok_or_continue, parking_lot::Mutex, reflect::prelude::*, task::TaskPool,
         watcher::FileSystemWatcher,
     },
     entry::DEFAULT_RESOURCE_LIFETIME,
@@ -80,7 +80,7 @@ impl ResourceWaitContext {
 pub struct ResourceManagerState {
     /// A set of resource loaders. Use this field to register your own resource loader.
     pub loaders: Arc<Mutex<ResourceLoadersContainer>>,
-    /// Event broadcaster can be used to "subscribe" for events happening inside the container.
+    /// Event broadcaster can be used to "subscribe" for events happening inside the manager.
     pub event_broadcaster: ResourceEventBroadcaster,
     /// A container for resource constructors.
     pub constructors_container: ResourceConstructorContainer,
@@ -88,15 +88,14 @@ pub struct ResourceManagerState {
     pub built_in_resources: BuiltInResourcesContainer,
     /// File system abstraction interface. Could be used to support virtual file systems.
     pub resource_io: Arc<dyn ResourceIo>,
-    /// Resource registry, contains associations `UUID -> File Path`. Any access to the registry
-    /// must be async, use task pool for this.
+    /// Resource registry, contains associations `UUID -> File Path`.
     pub resource_registry: Arc<Mutex<ResourceRegistry>>,
     pub resources: Mutex<ResourcesContainer>,
     pub task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
 }
 
-/// Resource manager controls loading and lifetime of resource in the engine. Resource manager can hold
+/// Resource manager controls loading and lifetime of resources in the engine. Resource manager can hold
 /// resources of arbitrary types via type erasure mechanism.
 ///
 /// ## Built-in Resources
@@ -113,7 +112,7 @@ pub struct ResourceManagerState {
 #[derive(Clone, Reflect)]
 #[reflect(hide_all, type_uuid = "d2acab72-67d4-4660-b198-096df3fa3c29")] // Inner content is hidden.
 pub struct ResourceManager {
-    pub state: Arc<ResourceManagerState>,
+    state: Arc<ResourceManagerState>,
 }
 
 impl Deref for ResourceManager {
@@ -468,7 +467,7 @@ impl ResourceManagerState {
 
     /// Tries to find all the native resources registered in the resource registry, returns a collection
     /// of paths to such resources.
-    pub fn collect_native_resources(&self) -> Vec<PathBuf> {
+    pub fn collect_paths_of_native_resources(&self) -> Vec<PathBuf> {
         let loaders = self.loaders.safe_lock();
         let registry = self.resource_registry.safe_lock();
         let mut paths = Vec::new();
@@ -666,7 +665,7 @@ impl ResourceManagerState {
     pub async fn resave_native_resources(&self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let paths = self.collect_native_resources();
+            let paths = self.collect_paths_of_native_resources();
             let resources = join_all(paths.iter().map(|path| self.request_untyped(path))).await;
             for (resource, path) in resources.into_iter().zip(paths) {
                 match resource {

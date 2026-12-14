@@ -23,7 +23,7 @@ use crate::{
     Message, UiMessage, UiNode, UserInterface, VerticalAlignment,
     fyrox::{
         core::{
-            SafeLock, color::Color, pool::ErasedHandle, pool::Handle, reflect::prelude::*,
+            MutexSafeLock, color::Color, pool::ErasedHandle, pool::Handle, reflect::prelude::*,
             visitor::prelude::*,
         },
         graph::SceneGraph,

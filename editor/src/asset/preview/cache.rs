@@ -25,7 +25,7 @@ use crate::{
     },
     fyrox::{
         asset::untyped::UntypedResource,
-        core::{SafeLock, futures::executor::block_on, parking_lot::Mutex, pool::Handle},
+        core::{MutexSafeLock, futures::executor::block_on, parking_lot::Mutex, pool::Handle},
         engine::Engine,
         fxhash::FxHashMap,
         gui::UiNode,

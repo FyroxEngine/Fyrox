@@ -22,7 +22,7 @@
 
 use crate::UntypedResource;
 use crate::core::{
-    SafeLock,
+    MutexSafeLock,
     parking_lot::Mutex,
     pool::{Handle, Pool},
 };

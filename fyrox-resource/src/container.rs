@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+//! Container for untyped resources.
+
 use crate::entry::{DEFAULT_RESOURCE_LIFETIME, TimedEntry};
 use crate::untyped::UntypedResource;
 use fyrox_core::uuid::Uuid;

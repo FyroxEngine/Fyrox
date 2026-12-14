@@ -64,7 +64,7 @@ use crate::{
             manager::ResourceManager, untyped::ResourceKind,
         },
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix3, Vector2},
             color::Color,
             dyntype::DynTypeConstructorContainer,

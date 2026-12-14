@@ -24,7 +24,7 @@ use crate::{
     fyrox::{
         asset::manager::ResourceManager,
         core::{
-            SafeLock, futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
+            MutexSafeLock, futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
             pool::HandlesVecExtension, reflect::prelude::*, visitor::prelude::*,
         },
         engine::Engine,

@@ -25,7 +25,7 @@ use crate::{
             manager::ResourceManager,
             untyped::{ResourceKind, UntypedResource},
         },
-        core::{SafeLock, log::Log, make_pretty_type_name, pool::Handle},
+        core::{MutexSafeLock, log::Log, make_pretty_type_name, pool::Handle},
         engine::Engine,
         gui::{
             BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,

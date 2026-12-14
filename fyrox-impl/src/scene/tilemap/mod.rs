@@ -54,7 +54,7 @@ use super::{dim2::rectangle::RectangleVertex, node::constructor::NodeConstructor
 use crate::{
     asset::{ResourceDataRef, untyped::ResourceKind},
     core::{
-        ImmutableString, SafeLock,
+        ImmutableString, MutexSafeLock,
         algebra::{Matrix4, Vector2, Vector3},
         color::Color,
         math::{Matrix4Ext, TriangleDefinition, aabb::AxisAlignedBoundingBox},

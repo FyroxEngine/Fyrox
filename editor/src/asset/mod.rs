@@ -34,8 +34,8 @@ use crate::{
     fyrox::{
         asset::{event::ResourceEvent, manager::ResourceManager, options::BaseImportOptions},
         core::{
-            SafeLock, append_extension, color::Color, err, futures::executor::block_on, log::Log,
-            make_relative_path, ok_or_continue, pool::Handle, some_or_continue,
+            MutexSafeLock, append_extension, color::Color, err, futures::executor::block_on,
+            log::Log, make_relative_path, ok_or_continue, pool::Handle, some_or_continue,
         },
         engine::Engine,
         graph::SceneGraph,

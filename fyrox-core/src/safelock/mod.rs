@@ -22,6 +22,8 @@
 //! to replace `lock` and put a time limit on locking, preventing a game from
 //! permanently freezing due to a deadlock.
 
+pub mod rwlock;
+
 use parking_lot::{Mutex, MutexGuard};
 #[allow(unused_imports)]
 use std::sync::TryLockError;
@@ -32,7 +34,7 @@ const PANIC_MESSAGE: &str = "lock timeout";
 
 /// Trait for lockable objects that can panic if they take too long
 /// to lock. Panicking is preferable over freezing.
-pub trait SafeLock {
+pub trait MutexSafeLock {
     const TIMEOUT: Duration = Duration::from_secs(10);
     type Output<'a>
     where
@@ -42,7 +44,7 @@ pub trait SafeLock {
     fn safe_lock(&self) -> Self::Output<'_>;
 }
 
-impl<T: ?Sized> SafeLock for Mutex<T> {
+impl<T: ?Sized> MutexSafeLock for Mutex<T> {
     type Output<'a>
         = MutexGuard<'a, T>
     where
@@ -57,7 +59,7 @@ impl<T: ?Sized> SafeLock for Mutex<T> {
     }
 }
 
-impl<T: ?Sized> SafeLock for std::sync::Mutex<T> {
+impl<T: ?Sized> MutexSafeLock for std::sync::Mutex<T> {
     type Output<'a>
         = std::sync::LockResult<std::sync::MutexGuard<'a, T>>
     where
@@ -91,12 +93,14 @@ mod test {
         any::Any,
         panic::{AssertUnwindSafe, catch_unwind},
     };
-    fn panic_to_string(message: Box<dyn Any>) -> Option<String> {
+
+    pub(crate) fn panic_to_string(message: Box<dyn Any>) -> Option<String> {
         match message.downcast_ref::<&str>() {
             Some(&str) => Some(str.into()),
             None => message.downcast::<String>().ok().map(|s| *s),
         }
     }
+
     #[test]
     fn successful_lock_parking_lot() {
         let mutex = Mutex::new(());

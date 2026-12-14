@@ -21,7 +21,7 @@
 //! `Reflect` implementations
 
 use crate::{
-    SafeLock,
+    MutexSafeLock,
     reflect::{blank_reflect, prelude::*},
     sstorage::ImmutableString,
     uuid::Uuid,

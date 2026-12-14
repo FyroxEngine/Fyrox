@@ -585,7 +585,7 @@ mod test {
     use crate::{
         asset::manager::ResourceManager,
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix4, Vector3},
             futures::executor::block_on,
             reflect::prelude::*,

@@ -26,7 +26,7 @@ use crate::{
             ResourceData, manager::ResourceManager, options::BaseImportOptions,
             untyped::UntypedResource,
         },
-        core::{SafeLock, futures::executor::block_on, log::Log, reflect::prelude::*},
+        core::{MutexSafeLock, futures::executor::block_on, log::Log, reflect::prelude::*},
         engine::Engine,
         gui::inspector::PropertyChanged,
         scene::SceneContainer,

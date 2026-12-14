@@ -25,7 +25,7 @@ use crate::{
     BuildContext, Control, RcUiNodeHandle, Thickness, UiNode, UserInterface, VerticalAlignment,
     brush::Brush,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix3, Point2, SimdPartialOrd, Vector2, Vector3},
         color::Color,
         math::{

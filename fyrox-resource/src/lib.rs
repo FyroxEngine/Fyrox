@@ -751,8 +751,8 @@ mod tests {
         state::LoadError,
     };
     use fyrox_core::{
-        SafeLock, append_extension, futures::executor::block_on, io::FileError, parking_lot::Mutex,
-        reflect::prelude::*, task::TaskPool, visitor::prelude::*,
+        MutexSafeLock, append_extension, futures::executor::block_on, io::FileError,
+        parking_lot::Mutex, reflect::prelude::*, task::TaskPool, visitor::prelude::*,
     };
     use ron::ser::PrettyConfig;
     use serde::{Deserialize, Serialize};

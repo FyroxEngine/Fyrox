@@ -54,7 +54,7 @@ pub mod transform;
 use crate::{
     asset::{self, io::ResourceIo, manager::ResourceManager, untyped::UntypedResource},
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::Vector2,
         color::Color,
         futures::future::join_all,

@@ -29,7 +29,7 @@ use crate::{
 };
 use fxhash::FxHashSet;
 use fyrox_core::uuid::Uuid;
-use fyrox_core::{SafeLock, futures::executor::block_on};
+use fyrox_core::{MutexSafeLock, futures::executor::block_on};
 use ron::ser::PrettyConfig;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{

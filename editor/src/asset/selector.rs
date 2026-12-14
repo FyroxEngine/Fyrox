@@ -27,7 +27,7 @@ use crate::{
     fyrox::{
         asset::{Resource, TypedResourceData, manager::ResourceManager, untyped::UntypedResource},
         core::{
-            PhantomDataSendSync, SafeLock,
+            MutexSafeLock, PhantomDataSendSync,
             log::Log,
             pool::{Handle, HandlesVecExtension},
             reflect::prelude::*,

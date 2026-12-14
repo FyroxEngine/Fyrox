@@ -40,7 +40,7 @@ use crate::{
         untyped::ResourceKind,
     },
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::Vector2,
         err,
         futures::{executor::block_on, future::join_all},

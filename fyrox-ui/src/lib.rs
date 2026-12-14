@@ -303,7 +303,7 @@ use crate::{
     constructor::WidgetConstructorContainer,
     container::WidgetContainer,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix3, Vector2},
         color::Color,
         futures::future::join_all,

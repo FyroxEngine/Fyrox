@@ -30,7 +30,7 @@ use fyrox::gui::button::Button;
 use fyrox::scene::tilemap::{TileMapEffectRef, TileMapEffectRefContainer};
 use fyrox::{
     asset::untyped::UntypedResource,
-    core::SafeLock,
+    core::MutexSafeLock,
     core::reflect::prelude::*,
     fxhash::FxHashMap,
     scene::tilemap::{

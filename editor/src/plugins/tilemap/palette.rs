@@ -28,7 +28,7 @@ use crate::{
     command::{Command, CommandGroup},
     fyrox::{
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix3, Point2, Vector2},
             color::Color,
             math::Rect,

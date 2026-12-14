@@ -24,7 +24,7 @@
 
 use crate::{
     ResourceData,
-    core::{SafeLock, parking_lot::Mutex, uuid::Uuid},
+    core::{MutexSafeLock, parking_lot::Mutex, uuid::Uuid},
 };
 use fxhash::FxHashMap;
 use fyrox_core::reflect::Reflect;

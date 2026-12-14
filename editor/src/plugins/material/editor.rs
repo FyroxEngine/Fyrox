@@ -28,7 +28,7 @@ use crate::{
     fyrox::{
         asset::{core::pool::Handle, manager::ResourceManager, state::ResourceState},
         core::{
-            SafeLock, color::Color, log::Log, parking_lot::Mutex, reflect::prelude::*,
+            MutexSafeLock, color::Color, log::Log, parking_lot::Mutex, reflect::prelude::*,
             visitor::prelude::*,
         },
         graph::SceneGraph,

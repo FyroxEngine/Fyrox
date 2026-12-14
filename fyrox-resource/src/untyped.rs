@@ -30,7 +30,7 @@ use crate::{
 };
 use fxhash::FxHasher64;
 use fyrox_core::parking_lot::MutexGuard;
-use fyrox_core::{SafeLock, err};
+use fyrox_core::{MutexSafeLock, err};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use std::{
@@ -344,7 +344,7 @@ impl UntypedResource {
                 .get::<ResourceManager>()
                 .expect("Resource manager must be available when deserializing resources!")
                 .clone();
-            resource_manager.state.request_untyped_resource(self);
+            resource_manager.request_untyped_resource(self);
             Ok(())
         } else {
             self.resource_uuid().visit("Uuid", &mut region)?;
