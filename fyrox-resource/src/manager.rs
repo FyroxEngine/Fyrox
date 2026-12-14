@@ -27,8 +27,8 @@ use crate::{
     Resource, TypedResourceData, UntypedResource,
     constructor::ResourceConstructorContainer,
     core::{
-        MutexSafeLock, append_extension, err, futures::future::join_all, info, io::FileError,
-        log::Log, notify, ok_or_continue, parking_lot::Mutex, reflect::prelude::*, task::TaskPool,
+        MutexSafeLock, append_extension, err, info, io::FileError, log::Log, notify,
+        ok_or_continue, parking_lot::Mutex, reflect::prelude::*, task::TaskPool,
         watcher::FileSystemWatcher,
     },
     entry::DEFAULT_RESOURCE_LIFETIME,
@@ -456,7 +456,7 @@ impl ResourceManagerState {
                 match crate::registry::RegistryContainer::load_from_file(&path, &*resource_io).await
                 {
                     Ok(registry) => {
-                        let mut registry_lock = resource_registry.safe_lock();
+                        let mut registry_lock = resource_registry.safe_write();
                         registry_lock.modify().set_container(registry);
                         info!("Resource registry was loaded from {path:?} successfully!");
                     }
@@ -669,6 +669,7 @@ impl ResourceManagerState {
     pub async fn resave_native_resources(&self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
+            use crate::core::futures::future::join_all;
             let paths = self.collect_paths_of_native_resources();
             let resources = join_all(paths.iter().map(|path| self.request_untyped(path))).await;
             for (resource, path) in resources.into_iter().zip(paths) {
