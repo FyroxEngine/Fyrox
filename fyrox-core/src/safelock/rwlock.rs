@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 use parking_lot::{RwLock, RwLockReadGuard, RwLockWriteGuard};
-use std::sync::TryLockError;
 use std::time::Duration;
 
 #[allow(dead_code)]
@@ -101,6 +100,7 @@ impl<T: ?Sized> RwLockSafeLock for std::sync::RwLock<T> {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn safe_read(&self) -> Self::ReadOutput<'_> {
+        use std::sync::TryLockError;
         let start = std::time::Instant::now();
         loop {
             match self.try_read() {
@@ -122,6 +122,7 @@ impl<T: ?Sized> RwLockSafeLock for std::sync::RwLock<T> {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn safe_write(&self) -> Self::WriteOutput<'_> {
+        use std::sync::TryLockError;
         let start = std::time::Instant::now();
         loop {
             match self.try_write() {
