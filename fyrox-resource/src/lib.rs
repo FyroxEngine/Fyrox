@@ -750,9 +750,10 @@ mod tests {
         registry::ResourceRegistry,
         state::LoadError,
     };
+    use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_core::{
-        MutexSafeLock, append_extension, futures::executor::block_on, io::FileError,
-        parking_lot::Mutex, reflect::prelude::*, task::TaskPool, visitor::prelude::*,
+        append_extension, futures::executor::block_on, io::FileError, parking_lot::Mutex,
+        reflect::prelude::*, task::TaskPool, visitor::prelude::*,
     };
     use ron::ser::PrettyConfig;
     use serde::{Deserialize, Serialize};
@@ -916,7 +917,7 @@ mod tests {
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .set_path(Path::new(TEST_FOLDER2).join("resources.registry"));
         resource_manager.add_loader(MyDataLoader {});
         resource_manager.update_or_load_registry();
@@ -938,7 +939,7 @@ mod tests {
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .set_path(Path::new(TEST_FOLDER3).join("resources.registry"));
         resource_manager.add_loader(MyDataLoader {});
         resource_manager.update_or_load_registry();

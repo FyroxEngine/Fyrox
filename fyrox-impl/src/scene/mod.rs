@@ -54,7 +54,6 @@ pub mod transform;
 use crate::{
     asset::{self, io::ResourceIo, manager::ResourceManager, untyped::UntypedResource},
     core::{
-        MutexSafeLock,
         algebra::Vector2,
         color::Color,
         futures::future::join_all,
@@ -80,6 +79,7 @@ use crate::{
 use fxhash::FxHashSet;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
 use fyrox_core::pool::PoolError;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{blank_reflect_ref, err, info};
 use std::{
     fmt::{Display, Formatter},
@@ -414,7 +414,7 @@ impl SceneLoader {
                 .iter()
                 .filter(|res| {
                     let uuid = res.resource_uuid();
-                    let registry = self.resource_manager.resource_registry.safe_lock();
+                    let registry = self.resource_manager.resource_registry.safe_read();
                     registry.uuid_to_path(uuid) == Some(&path)
                 })
                 .cloned()

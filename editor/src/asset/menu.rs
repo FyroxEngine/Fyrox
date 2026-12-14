@@ -24,7 +24,7 @@ use crate::{
     fyrox::{
         asset::manager::ResourceManager,
         core::{
-            MutexSafeLock, futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
+            futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
             pool::HandlesVecExtension, reflect::prelude::*, visitor::prelude::*,
         },
         engine::Engine,
@@ -56,6 +56,7 @@ use crate::{
     utils,
 };
 use fyrox::core::err;
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::gui::menu;
 use std::{
     fs::File,
@@ -403,7 +404,7 @@ impl AssetItemContextMenu {
                             let registry_path = engine
                                 .resource_manager
                                 .resource_registry
-                                .safe_lock()
+                                .safe_read()
                                 .path()
                                 .parent()
                                 .map(|p| p.to_path_buf())

@@ -66,6 +66,7 @@ use crate::{
     preview::PreviewPanel,
     utils::window_content,
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use menu::AssetItemContextMenu;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
@@ -144,7 +145,7 @@ pub struct AssetBrowser {
 }
 
 fn is_path_in_registry(path: &Path, resource_manager: &ResourceManager) -> bool {
-    let registry = resource_manager.resource_registry.safe_lock();
+    let registry = resource_manager.resource_registry.safe_read();
     if let Some(registry_directory) = registry.directory()
         && let Ok(canonical_registry_path) = registry_directory.canonicalize()
         && let Ok(canonical_path) = path.canonicalize()
@@ -748,7 +749,7 @@ impl AssetBrowser {
                 let search_text = search_text.to_lowercase();
 
                 let registry = engine.resource_manager.resource_registry.clone();
-                let registry = registry.safe_lock();
+                let registry = registry.safe_read();
                 let mut paths = Vec::new();
                 for resource_path in registry.inner().values() {
                     let file_stem = some_or_continue!(

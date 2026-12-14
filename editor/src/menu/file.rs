@@ -47,6 +47,7 @@ use crate::{
     message::MessageSender,
     settings::{Settings, recent::RecentFiles},
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use std::{path::PathBuf, sync::mpsc::Sender};
 
 pub struct FileMenu {
@@ -326,7 +327,7 @@ impl FileMenu {
         );
         let registry_dir = resource_manager
             .resource_registry
-            .lock()
+            .safe_read()
             .directory()
             .unwrap()
             .to_path_buf();

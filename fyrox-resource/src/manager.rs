@@ -42,6 +42,8 @@ use crate::{
     untyped::ResourceKind,
 };
 use fxhash::FxHashSet;
+use fyrox_core::parking_lot::RwLock;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::uuid::Uuid;
 use fyrox_core::{
     futures::executor::block_on, make_relative_path, notify::Event, ok_or_return, some_or_continue,
@@ -89,7 +91,7 @@ pub struct ResourceManagerState {
     /// File system abstraction interface. Could be used to support virtual file systems.
     pub resource_io: Arc<dyn ResourceIo>,
     /// Resource registry, contains associations `UUID -> File Path`.
-    pub resource_registry: Arc<Mutex<ResourceRegistry>>,
+    pub resource_registry: Arc<RwLock<ResourceRegistry>>,
     pub resources: Mutex<ResourcesContainer>,
     pub task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
@@ -399,7 +401,7 @@ impl ResourceManagerState {
             constructors_container: Default::default(),
             watcher: Default::default(),
             built_in_resources: Default::default(),
-            resource_registry: Arc::new(Mutex::new(ResourceRegistry::new(io.clone()))),
+            resource_registry: Arc::new(RwLock::new(ResourceRegistry::new(io.clone()))),
             task_pool,
             resource_io: io,
         }
@@ -414,12 +416,12 @@ impl ResourceManagerState {
         let resource_io = self.resource_io.clone();
         let resource_registry = self.resource_registry.clone();
         #[allow(unused_variables)]
-        let excluded_folders = resource_registry.safe_lock().excluded_folders.clone();
-        let registry_status = resource_registry.safe_lock().status_flag();
+        let excluded_folders = resource_registry.safe_read().excluded_folders.clone();
+        let registry_status = resource_registry.safe_read().status_flag();
         registry_status.mark_as_unloaded();
         #[allow(unused_variables)]
         let task_loaders = self.loaders.clone();
-        let path = resource_registry.safe_lock().path().to_path_buf();
+        let path = resource_registry.safe_read().path().to_path_buf();
 
         // Try to update the registry first.
         #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
@@ -432,7 +434,7 @@ impl ResourceManagerState {
                     excluded_folders,
                 )
                 .await;
-                let mut registry_lock = resource_registry.safe_lock();
+                let mut registry_lock = resource_registry.safe_write();
                 registry_lock.modify().set_container(new_data);
                 // The registry may not save at the line above if there's no resources. Save it
                 // manually.
@@ -469,7 +471,7 @@ impl ResourceManagerState {
     /// of paths to such resources.
     pub fn collect_paths_of_native_resources(&self) -> Vec<PathBuf> {
         let loaders = self.loaders.safe_lock();
-        let registry = self.resource_registry.safe_lock();
+        let registry = self.resource_registry.safe_read();
         let mut paths = Vec::new();
         for entry in registry.inner().values() {
             let ext = some_or_continue!(entry.extension().and_then(|ext| ext.to_str()));
@@ -718,7 +720,7 @@ impl ResourceManagerState {
     /// before any resources may be requested. This async method returns once the registry loading is complete
     /// and it returns true if the loading was successful. It returns false if loading failed.
     pub fn is_registry_loaded(&self) -> bool {
-        self.resource_registry.safe_lock().status_flag().is_loaded()
+        self.resource_registry.safe_read().status_flag().is_loaded()
     }
 
     /// Sets resource watcher which will track any modifications in file system and forcing
@@ -785,8 +787,9 @@ impl ResourceManagerState {
             return;
         }
         let ext = some_or_return!(relative_path.extension());
-        let mut registry = self.resource_registry.safe_lock();
-        if registry
+        if self
+            .resource_registry
+            .safe_read()
             .excluded_folders
             .iter()
             .any(|folder| relative_path.starts_with(folder))
@@ -801,7 +804,12 @@ impl ResourceManagerState {
         if ext == ResourceMetadata::EXTENSION {
             // Remove the meta extension from the path to get the path of the resource.
             relative_path.set_extension("");
-            match registry.modify().read_metadata(relative_path.clone()) {
+            match self
+                .resource_registry
+                .safe_write()
+                .modify()
+                .read_metadata(relative_path.clone())
+            {
                 Ok(RegistryUpdate {
                     changed,
                     value: metadata,
@@ -824,8 +832,10 @@ impl ResourceManagerState {
             .safe_lock()
             .is_supported_resource(&relative_path)
         {
-            Self::on_new_resource_file(registry.modify(), relative_path.clone());
-            drop(registry);
+            Self::on_new_resource_file(
+                self.resource_registry.safe_write().modify(),
+                relative_path.clone(),
+            );
             if self.try_reload_resource_from_path(&relative_path) {
                 info!(
                     "File {relative_path:?} was created, trying to reload a respective resource...",
@@ -884,8 +894,9 @@ impl ResourceManagerState {
             return;
         }
 
-        let mut registry = self.resource_registry.safe_lock();
-        if registry
+        if self
+            .resource_registry
+            .safe_write()
             .excluded_folders
             .iter()
             .any(|folder| relative_path.starts_with(folder))
@@ -899,7 +910,11 @@ impl ResourceManagerState {
             return;
         }
         // Recreate the meta file, using the current UUID for the resource's path, if possible.
-        let uuid = match registry.path_to_uuid(&relative_path) {
+        let uuid = match self
+            .resource_registry
+            .safe_write()
+            .path_to_uuid(&relative_path)
+        {
             Some(uuid) => {
                 info!(
                     "The meta file for {relative_path:?} was removed, but its UUID is still in memory: {uuid}"
@@ -911,7 +926,9 @@ impl ResourceManagerState {
                 Uuid::new_v4()
             }
         };
-        let result = registry
+        let result = self
+            .resource_registry
+            .safe_write()
             .modify()
             .write_metadata(uuid, relative_path.clone());
         match result {
@@ -937,8 +954,9 @@ impl ResourceManagerState {
         let path = some_or_return!(path);
         let mut relative_path = ok_or_return!(fyrox_core::make_relative_path(path));
         let ext = some_or_return!(relative_path.extension());
-        let mut registry = self.resource_registry.safe_lock();
-        if registry
+        if self
+            .resource_registry
+            .safe_read()
             .excluded_folders
             .iter()
             .any(|folder| relative_path.starts_with(folder))
@@ -954,7 +972,12 @@ impl ResourceManagerState {
         if ext == ResourceMetadata::EXTENSION {
             // Remove the meta extension from the path to get the path of the resource.
             relative_path.set_extension("");
-            match registry.modify().read_metadata(relative_path.clone()) {
+            match self
+                .resource_registry
+                .safe_write()
+                .modify()
+                .read_metadata(relative_path.clone())
+            {
                 Ok(RegistryUpdate {
                     changed,
                     value: metadata,
@@ -976,13 +999,9 @@ impl ResourceManagerState {
             .loaders
             .safe_lock()
             .is_supported_resource(&relative_path)
+            && self.try_reload_resource_from_path(&relative_path)
         {
-            drop(registry);
-            if self.try_reload_resource_from_path(&relative_path) {
-                info!(
-                    "File {relative_path:?} was changed, trying to reload a respective resource...",
-                );
-            }
+            info!("File {relative_path:?} was changed, trying to reload a respective resource...",);
         }
     }
 
@@ -1001,7 +1020,7 @@ impl ResourceManagerState {
             if resource.value.use_count() <= 1 {
                 resource.time_to_live -= dt;
                 if resource.time_to_live <= 0.0 {
-                    let registry = self.resource_registry.safe_lock();
+                    let registry = self.resource_registry.safe_read();
                     let resource_uuid = resource.resource_uuid();
                     if let Some(path) = registry.uuid_to_path(resource_uuid) {
                         info!("Resource {path:?} destroyed because it is not used anymore!",);
@@ -1037,7 +1056,7 @@ impl ResourceManagerState {
     ///
     /// O(n)
     pub fn find_by_path(&self, path: &Path) -> Option<UntypedResource> {
-        let registry = self.resource_registry.safe_lock();
+        let registry = self.resource_registry.safe_read();
         self.resources.safe_lock().iter().find_map(|resource| {
             if registry.uuid_to_path(resource.resource_uuid()) == Some(path) {
                 return Some(resource.clone());
@@ -1246,7 +1265,7 @@ impl ResourceManagerState {
 
     /// Use the registry to find a resource with the given path, blocking until the registry is loaded if necessary.
     fn find_by_resource_path(&self, path_to_search: &Path) -> Option<UntypedResource> {
-        let registry = self.resource_registry.safe_lock();
+        let registry = self.resource_registry.safe_read();
         self.resources
             .safe_lock()
             .iter()
@@ -1267,15 +1286,17 @@ impl ResourceManagerState {
     }
 
     fn find_uuid_or_register_new(&self, path: PathBuf) -> Result<Uuid, LoadError> {
-        let mut registry = self.resource_registry.safe_lock();
-        if let Some(uuid) = registry.path_to_uuid(&path) {
+        if let Some(uuid) = self.resource_registry.safe_read().path_to_uuid(&path) {
             Ok(uuid)
         } else if self.is_supported_resource(&path) {
             // This branch covers an edge case: a resource file may be created and immediately
             // loaded. Returning an error in this case is wrong, we should always try to load
             // such resources if they're supported (by extension).
             let uuid = Uuid::new_v4();
-            registry.modify().register(uuid, path);
+            self.resource_registry
+                .safe_write()
+                .modify()
+                .register(uuid, path);
             Ok(uuid)
         } else {
             Err(LoadError::new(format!(
@@ -1304,7 +1325,7 @@ impl ResourceManagerState {
         let registry = self.resource_registry.clone();
         let io = self.resource_io.clone();
 
-        if !registry.safe_lock().status_flag().is_loaded() {
+        if !registry.safe_read().status_flag().is_loaded() {
             resource.commit_error(
                 PathBuf::default(),
                 LoadError::new("The resource registry is unavailable!".to_string()),
@@ -1317,7 +1338,7 @@ impl ResourceManagerState {
 
         self.task_pool.spawn_task(async move {
             let Some(path) = registry
-                .safe_lock()
+                .safe_read()
                 .uuid_to_path(resource.resource_uuid())
                 .map(|p| p.to_path_buf())
             else {
@@ -1408,7 +1429,7 @@ impl ResourceManagerState {
     pub fn uuid_to_resource_path(&self, resource_uuid: Uuid) -> Option<PathBuf> {
         if let Some(path) = self
             .resource_registry
-            .safe_lock()
+            .safe_read()
             .uuid_to_path_buf(resource_uuid)
         {
             Some(path)
@@ -1422,7 +1443,7 @@ impl ResourceManagerState {
     /// Returns an absolute path to the registry folder (absolute version of `./data` by default).
     pub fn registry_folder(&self) -> PathBuf {
         self.resource_registry
-            .lock()
+            .safe_read()
             .path()
             .parent()
             .and_then(|p| p.to_path_buf().canonicalize().ok())
@@ -1524,9 +1545,13 @@ impl ResourceManagerState {
         {
             let mut header = resource.lock();
             header.kind.make_external();
-            let mut registry = self.resource_registry.safe_lock();
-            let mut ctx = registry.modify();
-            if ctx.write_metadata(resource_uuid, path).is_err() {
+            if self
+                .resource_registry
+                .safe_write()
+                .modify()
+                .write_metadata(resource_uuid, path)
+                .is_err()
+            {
                 return Err(ResourceRegistrationError::UnableToCreateMetadata);
             }
         }
@@ -1630,7 +1655,7 @@ impl ResourceManagerState {
             });
         }
 
-        let registry_lock_guard = self.resource_registry.safe_lock();
+        let registry_lock_guard = self.resource_registry.safe_read();
         let registry_dir = if let Some(directory) = registry_lock_guard.directory() {
             self.resource_io.canonicalize_path(directory)?
         } else {
@@ -1706,7 +1731,7 @@ impl ResourceManagerState {
 
         let current_path = self
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .modify()
             .register(resource_uuid, relative_dest_path.to_path_buf());
         assert_eq!(current_path.value.as_ref(), Some(&relative_src_path));
@@ -1763,7 +1788,7 @@ impl ResourceManagerState {
 
     /// Checks if the given path is located inside the folder tracked by the resource registry.
     pub fn is_path_in_registry(&self, path: &Path) -> bool {
-        let registry = self.resource_registry.safe_lock();
+        let registry = self.resource_registry.safe_read();
         if let Some(registry_directory) = registry.directory()
             && let Ok(canonical_registry_path) = registry_directory.canonicalize()
             && let Ok(canonical_path) = path.canonicalize()
@@ -2082,7 +2107,7 @@ mod test {
     fn resource_manager_register() {
         std::fs::create_dir_all("data2").expect("Could not create data directory.");
         let manager = ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
-        manager.resource_registry.lock().set_path("data2");
+        manager.resource_registry.safe_write().set_path("data2");
         let path = PathBuf::from("data2/test.txt");
         let metapath = append_extension(&path, ResourceMetadata::EXTENSION);
         remove_file_if_exists(&metapath).unwrap();

@@ -2210,6 +2210,7 @@ mod test {
         script::ScriptTrait,
     };
     use fyrox_core::algebra::Vector2;
+    use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_resource::untyped::ResourceKind;
     use std::{fs, path::Path, sync::Arc};
 
@@ -2469,7 +2470,7 @@ mod test {
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
         resource_manager
             .resource_registry
-            .lock()
+            .safe_write()
             .set_path(root.join("resources.registry"));
         engine::initialize_resource_manager_loaders(
             &resource_manager,

@@ -61,6 +61,7 @@ use crate::{
         },
     },
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::gui::style::Style;
 use fyrox::gui::style::resource::StyleResourceExt;
 use rust_fuzzy_search::fuzzy_compare;
@@ -291,7 +292,7 @@ impl<'a> AssetSelectorBuilder<'a> {
         ctx: &mut BuildContext,
     ) -> Handle<AssetSelector> {
         let loaders = resource_manager.loaders.safe_lock();
-        let registry = resource_manager.resource_registry.safe_lock();
+        let registry = resource_manager.resource_registry.safe_read();
 
         let mut supported_resource_paths = loaders
             .iter()

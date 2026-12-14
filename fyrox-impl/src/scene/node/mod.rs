@@ -585,7 +585,6 @@ mod test {
     use crate::{
         asset::manager::ResourceManager,
         core::{
-            MutexSafeLock,
             algebra::{Matrix4, Vector3},
             futures::executor::block_on,
             reflect::prelude::*,
@@ -607,6 +606,7 @@ mod test {
         },
         script::ScriptTrait,
     };
+    use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_graph::SceneGraph;
     use fyrox_resource::io::FsResourceIo;
     use fyrox_resource::untyped::ResourceKind;
@@ -690,7 +690,7 @@ mod test {
 
         resource_manager
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .set_path("test_output/resources.registry");
 
         let serialization_context = SerializationContext::new();
@@ -741,10 +741,11 @@ mod test {
             assert!(!mesh.surfaces()[0].material.is_modified());
             mesh.set_cast_shadows(false);
             save_scene(&mut derived, derived_asset_path);
-            let registry = resource_manager.resource_registry.clone();
-            let mut registry = registry.safe_lock();
-            let mut ctx = registry.modify();
-            ctx.write_metadata(Uuid::new_v4(), derived_asset_path.to_path_buf())
+            resource_manager
+                .resource_registry
+                .safe_write()
+                .modify()
+                .write_metadata(Uuid::new_v4(), derived_asset_path.to_path_buf())
                 .unwrap();
         }
 
