@@ -24,6 +24,8 @@ use std::time::Duration;
 
 #[allow(dead_code)]
 const READ_PANIC_MESSAGE: &str = "read timeout";
+
+#[allow(dead_code)]
 const WRITE_PANIC_MESSAGE: &str = "write timeout";
 
 /// Trait for lockable objects that can panic if they take too long

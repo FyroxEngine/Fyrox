@@ -21,11 +21,9 @@
 //! Resource event handling.
 
 use crate::UntypedResource;
-use crate::core::{
-    MutexSafeLock,
-    parking_lot::Mutex,
-    pool::{Handle, Pool},
-};
+use crate::core::pool::{Handle, Pool};
+use fyrox_core::parking_lot::RwLock;
+use fyrox_core::rwlock::RwLockSafeLock;
 use std::{
     path::PathBuf,
     sync::{Arc, mpsc::Sender},
@@ -53,7 +51,7 @@ pub type ResourceEventSender = Sender<ResourceEvent>;
 /// Event broadcaster is responsible for delivering resource events to "subscribers".
 #[derive(Clone)]
 pub struct ResourceEventBroadcaster {
-    container: Arc<Mutex<Pool<ResourceEventSender>>>,
+    container: Arc<RwLock<Pool<ResourceEventSender>>>,
 }
 
 impl Default for ResourceEventBroadcaster {
@@ -73,18 +71,19 @@ impl ResourceEventBroadcaster {
     /// Adds an event sender to the broadcaster and returns its handle. If the receiver part of the
     /// channel dies, the sender part is automatically removed from the broadcaster.
     pub fn add(&self, sender: ResourceEventSender) -> Handle<ResourceEventSender> {
-        self.container.safe_lock().spawn(sender)
+        self.container.safe_write().spawn(sender)
     }
 
     /// Removes an event sender by its handle.
     pub fn remove(&self, handle: Handle<ResourceEventSender>) -> ResourceEventSender {
-        self.container.safe_lock().free(handle)
+        self.container.safe_write().free(handle)
     }
 
     /// Sends an event to all "subscribers" in the broadcaster.
     pub fn broadcast(&self, event: ResourceEvent) {
-        let mut container = self.container.safe_lock();
-        container.retain(|sender| sender.send(event.clone()).is_ok());
+        self.container
+            .safe_write()
+            .retain(|sender| sender.send(event.clone()).is_ok());
     }
 
     /// Sends a [`ResourceEvent::Loaded`] event to all "subscribers" in the broadcaster.
