@@ -44,9 +44,9 @@ impl<T: Any> BaseResourceLoader for T {}
 
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
-pub trait BaseResourceLoader: Any + Send {}
+pub trait BaseResourceLoader: Any + Send + Sync {}
 #[cfg(not(target_arch = "wasm32"))]
-impl<T: Any + Send> BaseResourceLoader for T {}
+impl<T: Any + Send + Sync> BaseResourceLoader for T {}
 
 fn convert_ascii_to_binary<F>(
     src_path: PathBuf,

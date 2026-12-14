@@ -112,9 +112,9 @@ impl AssetItem {
         };
 
         if resource_manager
-            .state()
             .built_in_resources
-            .contains_key(&self.path)
+            .get(&self.path)
+            .is_some()
         {
             Ok(self.path.clone())
         } else {
@@ -399,7 +399,6 @@ impl AssetItemBuilder {
         .build(ctx);
 
         let is_built_in = resource_manager
-            .state()
             .built_in_resources
             .is_built_in_resource_path(&self.path);
         let foreground = if is_built_in {

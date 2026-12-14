@@ -29,7 +29,7 @@ use crate::{
     VerticalAlignment,
     brush::Brush,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix3, Point2, Vector2},
         color::Color,
         math::Rect,

@@ -23,7 +23,7 @@
 use crate::{
     asset::{Resource, ResourceDataRef},
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix4, Point3, Vector2, Vector3, Vector4},
         arrayvec::ArrayVec,
         math::{Rect, aabb::AxisAlignedBoundingBox, ray::Ray, ray_rect_intersection},

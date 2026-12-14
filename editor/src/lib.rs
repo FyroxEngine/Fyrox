@@ -64,7 +64,7 @@ use crate::{
             manager::ResourceManager, untyped::ResourceKind,
         },
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix3, Vector2},
             color::Color,
             dyntype::DynTypeConstructorContainer,
@@ -177,6 +177,7 @@ use crate::{
     world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox_build_tools::{CommandDescriptor, build::BuildWindow};
 use loading_window::SceneLoadingWindow;
 pub use message::Message;
@@ -605,7 +606,6 @@ impl Editor {
         let (resource_event_sender, resource_event_receiver) = mpsc::channel();
         engine
             .resource_manager
-            .state()
             .event_broadcaster
             .add(resource_event_sender);
 
@@ -2040,14 +2040,18 @@ impl Editor {
         let registry_folder = engine.resource_manager.registry_folder();
         match FileSystemWatcher::new(&registry_folder, Duration::from_secs(1)) {
             Ok(watcher) => {
-                engine.resource_manager.state().set_watcher(Some(watcher));
+                engine.resource_manager.set_watcher(Some(watcher));
             }
             Err(e) => {
                 err!("Unable to create resource watcher. Reason {e:?}");
             }
         }
 
-        engine.resource_manager.state().destroy_unused_resources();
+        engine
+            .resource_manager
+            .resources
+            .safe_write()
+            .destroy_unused_resources();
 
         self.asset_browser.set_working_directory(engine);
 
@@ -2748,10 +2752,7 @@ impl Editor {
 
     fn try_process_file_system_events(&mut self) {
         if self.focused {
-            self.engine
-                .resource_manager
-                .state()
-                .process_filesystem_events();
+            self.engine.resource_manager.process_filesystem_events();
         }
     }
 

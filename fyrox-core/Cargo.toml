@@ -26,7 +26,7 @@ futures = { version = "0.3.17", features = ["thread-pool"] }
 uuid = { version = "1", features = ["v4", "js"] }
 instant = { version = "0.1.12", features = ["wasm-bindgen"] }
 num-traits = "0.2.14"
-parking_lot = "0.12.0"
+parking_lot = "0.13.0"
 fxhash = "0.2.1"
 bitflags = "2.2.1"
 notify = "8"

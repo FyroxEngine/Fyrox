@@ -54,7 +54,6 @@ pub mod transform;
 use crate::{
     asset::{self, io::ResourceIo, manager::ResourceManager, untyped::UntypedResource},
     core::{
-        SafeLock,
         algebra::Vector2,
         color::Color,
         futures::future::join_all,
@@ -80,6 +79,7 @@ use crate::{
 use fxhash::FxHashSet;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
 use fyrox_core::pool::PoolError;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{blank_reflect_ref, err, info};
 use std::{
     fmt::{Display, Formatter},
@@ -348,7 +348,7 @@ impl SceneLoader {
         dyn_type_constructors: Arc<DynTypeConstructorContainer>,
         resource_manager: ResourceManager,
     ) -> Result<(Self, Vec<u8>), VisitError> {
-        if !resource_manager.registry_is_loaded() {
+        if !resource_manager.is_registry_loaded() {
             return Err(VisitError::User(format!(
                 "Unable to load a scene from {} path, because the \
             resource registry isn't loaded!",
@@ -414,8 +414,7 @@ impl SceneLoader {
                 .iter()
                 .filter(|res| {
                     let uuid = res.resource_uuid();
-                    let state = self.resource_manager.state();
-                    let registry = state.resource_registry.safe_lock();
+                    let registry = self.resource_manager.resource_registry.safe_read();
                     registry.uuid_to_path(uuid) == Some(&path)
                 })
                 .cloned()

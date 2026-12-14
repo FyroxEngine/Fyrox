@@ -725,9 +725,16 @@ impl EditorPlugin for TileMapEditorPlugin {
             .asset_browser
             .preview_generators
             .add(TileSet::type_info().type_uuid, TileSetPreview);
-        let state = editor.engine.resource_manager.state();
-        state.constructors_container.add::<AutoTileInstance>();
-        state.constructors_container.add::<WfcInstance>();
+        editor
+            .engine
+            .resource_manager
+            .constructors_container
+            .add::<AutoTileInstance>();
+        editor
+            .engine
+            .resource_manager
+            .constructors_container
+            .add::<WfcInstance>();
     }
 
     fn on_exit(&mut self, editor: &mut Editor) {

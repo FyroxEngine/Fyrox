@@ -31,7 +31,7 @@ use crate::{
 use fyrox::{
     asset::ResourceDataRef,
     core::{
-        ImmutableString, SafeLock, algebra::Vector2, pool::Handle, reflect::prelude::*,
+        ImmutableString, MutexSafeLock, algebra::Vector2, pool::Handle, reflect::prelude::*,
         visitor::prelude::*,
     },
     gui::{

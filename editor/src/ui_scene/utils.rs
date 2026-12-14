@@ -49,7 +49,7 @@ use std::{borrow::Cow, path::Path, path::PathBuf};
 pub fn make_widget_name(node: &UiNode, resource_manager: &ResourceManager) -> String {
     let type_name = make_pretty_type_name(node.inner_ref().type_info_ref().type_name);
     if let Some(resource) = node.resource()
-        && let Some(path) = resource_manager.resource_path(resource)
+        && let Some(path) = resource_manager.resource_path(resource.as_ref())
         && let Some(file_name) = path.file_name()
     {
         format!("{} [{}] <{}>", node.name(), type_name, file_name.display())

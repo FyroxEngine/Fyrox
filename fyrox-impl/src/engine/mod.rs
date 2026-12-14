@@ -40,7 +40,6 @@ use crate::{
         untyped::ResourceKind,
     },
     core::{
-        SafeLock,
         algebra::Vector2,
         err,
         futures::{executor::block_on, future::join_all},
@@ -113,6 +112,7 @@ use crate::{
 use fxhash::{FxHashMap, FxHashSet};
 use fyrox_animation::AnimationTracksData;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{NameProvider, info};
 use fyrox_graph::dependency::ResourceDependencyGraph;
 use fyrox_graphics::server::SharedGraphicsServer;
@@ -638,8 +638,7 @@ impl ScriptProcessor {
             message_dispatcher: ScriptMessageDispatcher::new(rx),
         });
 
-        self.wait_list
-            .push(resource_manager.state().get_wait_context());
+        self.wait_list.push(resource_manager.get_wait_context());
     }
 
     fn handle_scripts(
@@ -1193,30 +1192,42 @@ pub(crate) fn initialize_resource_manager_loaders(
         default_import_options: Default::default(),
     };
 
-    let mut state = resource_manager.state();
-
     for texture in gui::resources::all_resources() {
-        state.built_in_resources.add(texture);
+        resource_manager.built_in_resources.add(texture);
     }
 
     for shader in ShaderResource::standard_shaders() {
-        state.built_in_resources.add((*shader).clone());
+        resource_manager.built_in_resources.add((*shader).clone());
     }
-    state.built_in_resources.add(GLTF_SHADER.clone());
+    resource_manager.built_in_resources.add(GLTF_SHADER.clone());
 
     for texture in SkyBoxKind::built_in_skybox_textures() {
-        state.built_in_resources.add(texture.clone());
+        resource_manager.built_in_resources.add(texture.clone());
     }
 
-    state.built_in_resources.add(BUILT_IN_FONT.clone());
-    state.built_in_resources.add(BUILT_IN_BOLD.clone());
-    state.built_in_resources.add(BUILT_IN_ITALIC.clone());
-    state.built_in_resources.add(BOLD_ITALIC.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_FONT.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_BOLD.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_ITALIC.clone());
+    resource_manager.built_in_resources.add(BOLD_ITALIC.clone());
 
-    state.built_in_resources.add(texture::PLACEHOLDER.clone());
-    state.built_in_resources.add(texture::PURE_COLOR.clone());
-    state.built_in_resources.add(style::DEFAULT_STYLE.clone());
-    state.built_in_resources.add(style::LIGHT_STYLE.clone());
+    resource_manager
+        .built_in_resources
+        .add(texture::PLACEHOLDER.clone());
+    resource_manager
+        .built_in_resources
+        .add(texture::PURE_COLOR.clone());
+    resource_manager
+        .built_in_resources
+        .add(style::DEFAULT_STYLE.clone());
+    resource_manager
+        .built_in_resources
+        .add(style::LIGHT_STYLE.clone());
 
     for material in [
         &*material::STANDARD,
@@ -1227,7 +1238,7 @@ pub(crate) fn initialize_resource_manager_loaders(
         &*material::STANDARD_PARTICLE_SYSTEM,
         &*material::STANDARD_WIDGET,
     ] {
-        state.built_in_resources.add(material.clone());
+        resource_manager.built_in_resources.add(material.clone());
     }
 
     for surface in [
@@ -1238,27 +1249,39 @@ pub(crate) fn initialize_resource_manager_loaders(
         &*surface::CONE,
         &*surface::TORUS,
     ] {
-        state.built_in_resources.add(surface.clone());
+        resource_manager.built_in_resources.add(surface.clone());
     }
 
-    state.constructors_container.add::<Texture>();
-    state.constructors_container.add::<Shader>();
-    state.constructors_container.add::<Model>();
-    state.constructors_container.add::<CurveResourceState>();
-    state.constructors_container.add::<SoundBuffer>();
-    state.constructors_container.add::<HrirSphereResourceData>();
-    state.constructors_container.add::<Material>();
-    state.constructors_container.add::<Font>();
-    state.constructors_container.add::<UserInterface>();
-    state.constructors_container.add::<SurfaceData>();
-    state.constructors_container.add::<TileSet>();
-    state.constructors_container.add::<TileMapBrush>();
-    state.constructors_container.add::<TileMapData>();
-    state.constructors_container.add::<CustomTileCollider>();
-    state.constructors_container.add::<AnimationTracksData>();
-    state.constructors_container.add::<Style>();
+    resource_manager.constructors_container.add::<Texture>();
+    resource_manager.constructors_container.add::<Shader>();
+    resource_manager.constructors_container.add::<Model>();
+    resource_manager
+        .constructors_container
+        .add::<CurveResourceState>();
+    resource_manager.constructors_container.add::<SoundBuffer>();
+    resource_manager
+        .constructors_container
+        .add::<HrirSphereResourceData>();
+    resource_manager.constructors_container.add::<Material>();
+    resource_manager.constructors_container.add::<Font>();
+    resource_manager
+        .constructors_container
+        .add::<UserInterface>();
+    resource_manager.constructors_container.add::<SurfaceData>();
+    resource_manager.constructors_container.add::<TileSet>();
+    resource_manager
+        .constructors_container
+        .add::<TileMapBrush>();
+    resource_manager.constructors_container.add::<TileMapData>();
+    resource_manager
+        .constructors_container
+        .add::<CustomTileCollider>();
+    resource_manager
+        .constructors_container
+        .add::<AnimationTracksData>();
+    resource_manager.constructors_container.add::<Style>();
 
-    let mut loaders = state.loaders.safe_lock();
+    let mut loaders = resource_manager.loaders.safe_write();
     let gltf_loader = super::resource::gltf::GltfLoader {
         resource_manager: resource_manager.clone(),
         default_import_options: Default::default(),
@@ -1403,7 +1426,7 @@ impl Engine {
         );
 
         let (rx, tx) = channel();
-        resource_manager.state().event_broadcaster.add(rx);
+        resource_manager.event_broadcaster.add(rx);
 
         let sound_engine = SoundEngine::without_device(SoundEngine::DEFAULT_SAMPLE_RATE);
 
@@ -1628,7 +1651,7 @@ impl Engine {
 
         // Now that the plugins and scripts have made whatever changes are needed, we must respond
         // to those changes by updating the scenes and the state of the engine.
-        self.resource_manager.state().update(dt);
+        self.resource_manager.update(dt);
 
         let window_size = if let GraphicsContext::Initialized(ctx) = &mut self.graphics_context {
             let inner_size = ctx.window.inner_size();
@@ -2535,8 +2558,13 @@ impl Engine {
 
         // Check every prefab for plugin content.
         let mut prefab_scenes = Vec::new();
-        let rm_state = self.resource_manager.state();
-        for resource in rm_state.resources().iter() {
+        for resource in self
+            .resource_manager
+            .resources
+            .safe_read()
+            .resources()
+            .iter()
+        {
             if let Some(model) = resource.try_cast::<Model>() {
                 let mut model_state = model.state();
                 if let Some(data) = model_state.data()
@@ -2551,7 +2579,6 @@ impl Engine {
                 }
             }
         }
-        drop(rm_state);
 
         // Search for script constructors, that belongs to dynamic plugins and remove them.
         let mut constructors = FxHashSet::default();
@@ -2605,8 +2632,13 @@ impl Engine {
         // Reload resources, that belongs to the plugin.
         {
             let mut resources_to_reload = FxHashSet::default();
-            let mut state = self.resource_manager.state();
-            for resource in state.resources().iter() {
+            for resource in self
+                .resource_manager
+                .resources
+                .safe_read()
+                .resources()
+                .iter()
+            {
                 let data = resource.lock();
                 if let ResourceState::Ok { ref data, .. } = data.state
                     && data.type_info_ref().assembly_name == plugin_assembly_name
@@ -2618,13 +2650,12 @@ impl Engine {
             for resource_to_reload in resources_to_reload.iter() {
                 Log::info(format!(
                     "Reloading {:?} resource, because it is used in plugin {plugin_assembly_name}",
-                    state.resource_path(resource_to_reload)
+                    self.resource_manager.resource_path(resource_to_reload)
                 ));
 
-                state.reload_resource(resource_to_reload.clone());
+                self.resource_manager
+                    .reload_resource(resource_to_reload.clone());
             }
-
-            drop(state);
 
             block_on(join_all(resources_to_reload));
         }

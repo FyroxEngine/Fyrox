@@ -24,7 +24,7 @@
 #![warn(missing_docs)]
 
 use crate::reflect::TypeInfo;
-use crate::{SafeLock, err, reflect::prelude::*, visitor::prelude::*};
+use crate::{MutexSafeLock, err, reflect::prelude::*, visitor::prelude::*};
 use fxhash::FxHashMap;
 use parking_lot::{Mutex, MutexGuard};
 use std::{

@@ -401,7 +401,7 @@ impl MaterialEditor {
         if let Some(material) = self.material.clone() {
             let material_name = engine
                 .resource_manager
-                .resource_path(&material)
+                .resource_path(material.as_ref())
                 .unwrap_or(PathBuf::from("Embedded"))
                 .to_string_lossy()
                 .to_string();
@@ -756,12 +756,7 @@ impl EditorPlugin for MaterialPlugin {
                 sender: Mutex::new(editor.message_sender.clone()),
             });
         let (sender, receiver) = std::sync::mpsc::channel();
-        editor
-            .engine
-            .resource_manager
-            .state()
-            .event_broadcaster
-            .add(sender);
+        editor.engine.resource_manager.event_broadcaster.add(sender);
         self.receiver = Some(receiver);
         editor
             .property_editors

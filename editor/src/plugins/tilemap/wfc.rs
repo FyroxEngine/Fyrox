@@ -28,7 +28,7 @@ use fyrox::gui::numeric::NumericUpDown;
 use fyrox::gui::stack_panel::StackPanel;
 use fyrox::{
     asset::{Resource, ResourceData, untyped::UntypedResource},
-    core::{SafeLock, swap_hash_map_entry},
+    core::{MutexSafeLock, swap_hash_map_entry},
     fxhash::FxHashMap,
     gui::{
         button::ButtonMessage,

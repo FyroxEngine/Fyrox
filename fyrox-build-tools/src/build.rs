@@ -30,7 +30,7 @@ use fyrox_ui::{
     BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
     border::BorderBuilder,
     button::{ButtonBuilder, ButtonMessage},
-    core::{SafeLock, parking_lot::Mutex, pool::Handle},
+    core::{MutexSafeLock, parking_lot::Mutex, pool::Handle},
     grid::{Column, GridBuilder, Row},
     image::ImageBuilder,
     message::UiMessage,

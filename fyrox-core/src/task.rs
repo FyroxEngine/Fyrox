@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::SafeLock;
+use crate::MutexSafeLock;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::futures::executor::ThreadPool;
 use parking_lot::Mutex;

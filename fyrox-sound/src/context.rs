@@ -39,7 +39,7 @@ use crate::{
 };
 use fyrox_core::pool::PoolError;
 use fyrox_core::{
-    SafeLock,
+    MutexSafeLock,
     pool::{Handle, Pool},
     reflect::prelude::*,
     visitor::prelude::*,

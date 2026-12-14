@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 use crate::{NodeWrapper, PrefabData, SceneGraph};
+use fyrox_core::rwlock::RwLockSafeLock;
 use fyrox_core::{futures::executor::block_on, info};
 use fyrox_resource::{Resource, manager::ResourceManager};
 use std::collections::HashSet;
@@ -37,7 +38,7 @@ impl<P: PrefabData> ResourceGraphVertex<P> {
         let mut dependent_resources = HashSet::new();
 
         // Look for dependent resources.
-        for resource in resource_manager.state().iter() {
+        for resource in resource_manager.resources.safe_read().iter() {
             if let Some(other_model) = resource.try_cast::<P>() {
                 let mut state = other_model.state();
                 if let Some(model_data) = state.data()

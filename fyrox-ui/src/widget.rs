@@ -29,7 +29,7 @@ use crate::{
     RcUiNodeHandle, Thickness, UiNode, UserInterface, VerticalAlignment,
     brush::Brush,
     core::{
-        ImmutableString, SafeLock,
+        ImmutableString, MutexSafeLock,
         algebra::{Matrix3, Point2, Vector2},
         math::Rect,
         pool::Handle,

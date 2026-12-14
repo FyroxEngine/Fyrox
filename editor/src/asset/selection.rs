@@ -26,7 +26,7 @@ use crate::{
             ResourceData, manager::ResourceManager, options::BaseImportOptions,
             untyped::UntypedResource,
         },
-        core::{SafeLock, futures::executor::block_on, log::Log, reflect::prelude::*},
+        core::{futures::executor::block_on, log::Log, reflect::prelude::*},
         engine::Engine,
         gui::inspector::PropertyChanged,
         scene::SceneContainer,
@@ -34,6 +34,7 @@ use crate::{
     game_scene::{EntityInfo, SelectionContainer},
     message::MessageSender,
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::core::some_or_continue;
 use std::{
     cell::{RefCell, RefMut},
@@ -101,13 +102,12 @@ fn load_import_options_or_default(
     resource_manager: &ResourceManager,
 ) -> Option<Box<dyn BaseImportOptions>> {
     if let Some(extension) = resource_path.extension() {
-        let rm_state = resource_manager.state();
-        let loaders = rm_state.loaders.safe_lock();
+        let loaders = resource_manager.loaders.safe_read();
         for loader in loaders.iter() {
             if loader.supports_extension(&extension.to_string_lossy()) {
                 return if let Some(import_options) = block_on(loader.try_load_import_settings(
                     resource_path.to_owned(),
-                    rm_state.resource_io.clone(),
+                    resource_manager.resource_io.clone(),
                 )) {
                     Some(import_options)
                 } else {
