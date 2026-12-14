@@ -25,7 +25,7 @@ use crate::{
             manager::ResourceManager,
             untyped::{ResourceKind, UntypedResource},
         },
-        core::{MutexSafeLock, log::Log, make_pretty_type_name, pool::Handle},
+        core::{log::Log, make_pretty_type_name, pool::Handle},
         engine::Engine,
         gui::{
             BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
@@ -65,10 +65,10 @@ pub struct ResourceCreator {
 
 impl ResourceCreator {
     pub fn new(ctx: &mut BuildContext, resource_manager: &ResourceManager) -> Self {
-        let mut constructors = resource_manager.constructors_container.map.safe_lock();
+        let constructors = resource_manager.constructors_container.map.safe_read();
         let mut items = Vec::new();
         let mut supported_resource_data_uuids = Vec::new();
-        for (uuid, constructor) in constructors.iter_mut() {
+        for (uuid, constructor) in constructors.iter() {
             let instance = (constructor.callback)();
             if instance.can_be_saved() {
                 supported_resource_data_uuids.push(*uuid);
@@ -217,16 +217,16 @@ impl ResourceCreator {
             }
         } else if let Some(ButtonMessage::Click) = message.data() {
             if message.destination() == self.ok {
-                let mut constructors = engine
+                let constructors = engine
                     .resource_manager
                     .constructors_container
                     .map
-                    .safe_lock();
+                    .safe_read();
 
                 if let Some(mut instance) = self
                     .supported_resource_data_uuids
                     .get(self.selected.unwrap_or_default())
-                    .and_then(|uuid| constructors.get_mut(uuid))
+                    .and_then(|uuid| constructors.get(uuid))
                     .map(|c| c.create_instance())
                 {
                     let path = base_path.join(&self.name_str);
