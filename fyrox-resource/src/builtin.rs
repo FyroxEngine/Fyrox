@@ -86,7 +86,7 @@ pub struct UntypedBuiltInResource {
 /// ## Registration
 ///
 /// Every built-in resource must be registered in a resource manager to be accessible via standard
-/// [`crate::manager::ResourceManager::request`] method. It could be done pretty easily:
+/// [`crate::manager::ResourceManagerState::request`] method. It could be done pretty easily:
 ///
 /// ```rust
 /// use fyrox_resource::{
