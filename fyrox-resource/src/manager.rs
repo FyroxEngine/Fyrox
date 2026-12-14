@@ -93,7 +93,7 @@ pub struct ResourceManagerState {
     /// Resource registry, contains associations `UUID -> File Path`.
     pub resource_registry: Arc<RwLock<ResourceRegistry>>,
     /// The place where all the resources are located.
-    pub resources: Mutex<ResourcesContainer>,
+    pub resources: RwLock<ResourcesContainer>,
     /// Task pool for async task management.
     pub task_pool: Arc<TaskPool>,
     watcher: Mutex<Option<FileSystemWatcher>>,
@@ -1015,7 +1015,7 @@ impl ResourceManagerState {
     /// Normally, this is called from `Engine::update()`.
     /// You should only call this manually if you don't use that method.
     pub fn update(&self, dt: f32) {
-        self.resources.safe_lock().inner().retain_mut(|resource| {
+        self.resources.safe_write().inner().retain_mut(|resource| {
             // One usage means that the resource has single owner, and that owner
             // is this container. Such resources have limited life time, if the time
             // runs out before it gets shared again, the resource will be deleted.
@@ -1049,7 +1049,7 @@ impl ResourceManagerState {
         self.event_broadcaster
             .broadcast(ResourceEvent::Added(resource.clone()));
 
-        self.resources.safe_lock().add(resource);
+        self.resources.safe_write().add(resource);
     }
 
     /// Tries to find a resource by a path. Returns None if no resource was found.
@@ -1059,7 +1059,7 @@ impl ResourceManagerState {
     /// O(n)
     pub fn find_by_path(&self, path: &Path) -> Option<UntypedResource> {
         let registry = self.resource_registry.safe_read();
-        self.resources.safe_lock().iter().find_map(|resource| {
+        self.resources.safe_read().iter().find_map(|resource| {
             if registry.uuid_to_path(resource.resource_uuid()) == Some(path) {
                 return Some(resource.clone());
             }
@@ -1085,7 +1085,7 @@ impl ResourceManagerState {
             return built_in_resource.resource.clone();
         }
 
-        if let Some(existing) = self.resources.safe_lock().find_by_uuid(uuid) {
+        if let Some(existing) = self.resources.safe_read().find_by_uuid(uuid) {
             existing.clone()
         } else {
             let resource = UntypedResource::new_unloaded(uuid);
@@ -1269,7 +1269,7 @@ impl ResourceManagerState {
     fn find_by_resource_path(&self, path_to_search: &Path) -> Option<UntypedResource> {
         let registry = self.resource_registry.safe_read();
         self.resources
-            .safe_lock()
+            .safe_read()
             .iter()
             .find(move |entry| registry.uuid_to_path(entry.resource_uuid()) == Some(path_to_search))
             .cloned()
@@ -1462,7 +1462,7 @@ impl ResourceManagerState {
     pub fn request_untyped_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
-            .safe_lock()
+            .safe_read()
             .find_by_uuid(resource.resource_uuid())
         {
             // We are already managing a resource with this UUID, so modify the given
@@ -1499,7 +1499,7 @@ impl ResourceManagerState {
     pub fn add_untyped_resource(&self, resource: &mut UntypedResource) {
         if let Some(r) = self
             .resources
-            .safe_lock()
+            .safe_read()
             .find_by_uuid(resource.resource_uuid())
         {
             // We are already managing a resource with this UUID, so modify the given
@@ -1537,7 +1537,7 @@ impl ResourceManagerState {
         let resource_uuid = resource.resource_uuid();
         if self
             .resources
-            .safe_lock()
+            .safe_read()
             .find_by_uuid(resource_uuid)
             .is_some()
         {
@@ -1582,7 +1582,7 @@ impl ResourceManagerState {
     pub fn reload_resources(&self) -> Vec<UntypedResource> {
         let resources = self
             .resources
-            .safe_lock()
+            .safe_read()
             .iter()
             .cloned()
             .collect::<Vec<_>>();
@@ -1599,7 +1599,7 @@ impl ResourceManagerState {
         ResourceWaitContext {
             resources: self
                 .resources
-                .safe_lock()
+                .safe_read()
                 .iter()
                 .cloned()
                 .collect::<Vec<_>>(),
@@ -1940,7 +1940,7 @@ mod test {
     fn resource_manager_state_new() {
         let state = new_resource_manager();
 
-        assert!(state.resources.safe_lock().is_empty());
+        assert!(state.resources.safe_read().is_empty());
         assert!(state.loaders.safe_read().is_empty());
         assert!(state.built_in_resources.is_empty());
         assert!(state.constructors_container.is_empty());
@@ -1965,10 +1965,10 @@ mod test {
         std::fs::create_dir_all("data").expect("Could not create data directory.");
         let state = new_resource_manager();
 
-        assert_eq!(state.resources.safe_lock().count_loaded_resources(), 0);
-        assert_eq!(state.resources.safe_lock().count_pending_resources(), 0);
-        assert_eq!(state.resources.safe_lock().count_registered_resources(), 0);
-        assert_eq!(state.resources.safe_lock().len(), 0);
+        assert_eq!(state.resources.safe_read().count_loaded_resources(), 0);
+        assert_eq!(state.resources.safe_read().count_pending_resources(), 0);
+        assert_eq!(state.resources.safe_read().count_registered_resources(), 0);
+        assert_eq!(state.resources.safe_read().len(), 0);
 
         assert!(
             state
@@ -1999,15 +1999,15 @@ mod test {
                 .is_ok()
         );
 
-        assert_eq!(state.resources.safe_lock().count_registered_resources(), 3);
-        assert_eq!(state.resources.safe_lock().len(), 3);
+        assert_eq!(state.resources.safe_read().count_registered_resources(), 3);
+        assert_eq!(state.resources.safe_read().len(), 3);
     }
 
     #[test]
     fn resource_manager_state_loading_progress() {
         let state = new_resource_manager();
 
-        assert_eq!(state.resources.safe_lock().loading_progress(), 100);
+        assert_eq!(state.resources.safe_read().loading_progress(), 100);
 
         state
             .register(
@@ -2016,7 +2016,7 @@ mod test {
             )
             .unwrap();
 
-        assert_eq!(state.resources.safe_lock().loading_progress(), 100);
+        assert_eq!(state.resources.safe_read().loading_progress(), 100);
     }
 
     #[test]
@@ -2037,7 +2037,7 @@ mod test {
     fn resource_manager_state_resources() {
         let state = new_resource_manager();
 
-        assert_eq!(state.resources.safe_lock().resources(), Vec::new());
+        assert_eq!(state.resources.safe_read().resources(), Vec::new());
 
         let r1 = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
         let r2 = UntypedResource::new_ok(Uuid::new_v4(), ResourceKind::External, Stub {});
@@ -2047,10 +2047,10 @@ mod test {
         state.register(r3.clone(), "foo3.txt").unwrap();
 
         assert_eq!(
-            state.resources.safe_lock().resources(),
+            state.resources.safe_read().resources(),
             vec![r1.clone(), r2.clone(), r3.clone()]
         );
-        assert!(state.resources.safe_lock().iter().eq([&r1, &r2, &r3]));
+        assert!(state.resources.safe_read().iter().eq([&r1, &r2, &r3]));
     }
 
     #[test]
@@ -2063,10 +2063,10 @@ mod test {
                 "foo1.txt",
             )
             .unwrap();
-        assert_eq!(state.resources.safe_lock().len(), 1);
+        assert_eq!(state.resources.safe_read().len(), 1);
 
-        state.resources.safe_lock().destroy_unused_resources();
-        assert_eq!(state.resources.safe_lock().len(), 0);
+        state.resources.safe_write().destroy_unused_resources();
+        assert_eq!(state.resources.safe_read().len(), 0);
     }
 
     #[test]
@@ -2101,8 +2101,8 @@ mod test {
     fn resource_manager_new() {
         let manager = ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
 
-        assert!(manager.resources.safe_lock().is_empty());
-        assert!(manager.resources.safe_lock().is_empty());
+        assert!(manager.resources.safe_read().is_empty());
+        assert!(manager.resources.safe_read().is_empty());
     }
 
     #[test]

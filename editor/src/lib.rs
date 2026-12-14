@@ -177,6 +177,7 @@ use crate::{
     world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox_build_tools::{CommandDescriptor, build::BuildWindow};
 use loading_window::SceneLoadingWindow;
 pub use message::Message;
@@ -2049,7 +2050,7 @@ impl Editor {
         engine
             .resource_manager
             .resources
-            .safe_lock()
+            .safe_write()
             .destroy_unused_resources();
 
         self.asset_browser.set_working_directory(engine);

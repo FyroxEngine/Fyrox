@@ -2558,7 +2558,13 @@ impl Engine {
 
         // Check every prefab for plugin content.
         let mut prefab_scenes = Vec::new();
-        for resource in self.resource_manager.resources.lock().resources().iter() {
+        for resource in self
+            .resource_manager
+            .resources
+            .safe_read()
+            .resources()
+            .iter()
+        {
             if let Some(model) = resource.try_cast::<Model>() {
                 let mut model_state = model.state();
                 if let Some(data) = model_state.data()
@@ -2626,7 +2632,13 @@ impl Engine {
         // Reload resources, that belongs to the plugin.
         {
             let mut resources_to_reload = FxHashSet::default();
-            for resource in self.resource_manager.resources.lock().resources().iter() {
+            for resource in self
+                .resource_manager
+                .resources
+                .safe_read()
+                .resources()
+                .iter()
+            {
                 let data = resource.lock();
                 if let ResourceState::Ok { ref data, .. } = data.state
                     && data.type_info_ref().assembly_name == plugin_assembly_name
