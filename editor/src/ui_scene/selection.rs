@@ -43,6 +43,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UiSelection {
     pub widgets: Vec<Handle<UiNode>>,
+    pub flags: u32,
 }
 
 impl SelectionContainer for UiSelection {
@@ -161,10 +162,12 @@ impl UiSelection {
         if node.is_none() {
             Self {
                 widgets: Default::default(),
+                flags: 0,
             }
         } else {
             Self {
                 widgets: vec![node],
+                flags: 0,
             }
         }
     }

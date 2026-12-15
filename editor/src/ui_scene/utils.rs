@@ -42,6 +42,7 @@ use crate::{
         commands::graph::{AddUiPrefabCommand, LinkWidgetsCommand, SetWidgetChildPosition},
         selection::UiSelection,
     },
+    world,
     world::{SceneItemIcon, WorldViewerDataProvider, item::DropAnchor},
 };
 use std::{borrow::Cow, path::Path, path::PathBuf};
@@ -195,6 +196,10 @@ impl WorldViewerDataProvider for UiSceneWorldViewerDataProvider<'_> {
         }
     }
 
+    fn selection_flags(&self) -> u32 {
+        self.selection.as_ui().map(|s| s.flags).unwrap_or_default()
+    }
+
     fn on_change_hierarchy_request(
         &self,
         child: ErasedHandle,
@@ -279,14 +284,17 @@ impl WorldViewerDataProvider for UiSceneWorldViewerDataProvider<'_> {
         Default::default()
     }
 
-    fn on_selection_changed(&self, selection: &[ErasedHandle]) {
+    fn on_selection_changed(&self, selection: &[ErasedHandle], from_tree: bool) {
         let mut new_selection = Selection::new_empty();
         for &selected_item in selection {
             match new_selection.as_ui_mut() {
                 Some(selection) => selection.insert_or_exclude(selected_item.into()),
                 None => {
-                    new_selection =
-                        Selection::new(UiSelection::single_or_empty(selected_item.into()));
+                    let mut selection = UiSelection::single_or_empty(selected_item.into());
+                    if from_tree {
+                        selection.flags = world::TREE_SELECTION_FLAG;
+                    }
+                    new_selection = Selection::new(selection);
                 }
             }
         }

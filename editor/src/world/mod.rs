@@ -19,34 +19,40 @@
 // SOFTWARE.
 
 use crate::{
-    Mode, Settings,
+    Message, Mode, Settings,
     asset::item::AssetItem,
     fyrox::{
-        core::pool::{ErasedHandle, Handle},
+        core::{
+            color::Color,
+            pool::HandlesVecExtension,
+            pool::{ErasedHandle, Handle},
+            uuid::{Uuid, uuid},
+        },
         graph::SceneGraph,
         gui::{
             BuildContext, HorizontalAlignment, Orientation, RcUiNodeHandle, Thickness, UiNode,
             UserInterface, VerticalAlignment,
             border::BorderBuilder,
-            button::{ButtonBuilder, ButtonMessage},
+            button::{Button, ButtonBuilder, ButtonMessage},
             decorator::{Decorator, DecoratorBuilder, DecoratorMessage},
             grid::{Column, GridBuilder, Row},
             image::ImageBuilder,
-            message::{MessageDirection, UiMessage},
-            scroll_viewer::{ScrollViewerBuilder, ScrollViewerMessage},
-            searchbar::{SearchBarBuilder, SearchBarMessage},
+            message::UiMessage,
+            scroll_viewer::{ScrollViewer, ScrollViewerBuilder, ScrollViewerMessage},
+            searchbar::{SearchBar, SearchBarBuilder, SearchBarMessage},
             stack_panel::StackPanelBuilder,
             style::{Style, resource::StyleResourceExt},
             text::TextBuilder,
-            toggle::{ToggleButtonBuilder, ToggleButtonMessage},
+            text_box::EmptyTextPlaceholder,
+            toggle::{ToggleButton, ToggleButtonBuilder, ToggleButtonMessage},
             tree::{
-                TreeBuilder, TreeExpansionStrategy, TreeMessage, TreeRoot, TreeRootBuilder,
+                Tree, TreeBuilder, TreeExpansionStrategy, TreeMessage, TreeRoot, TreeRootBuilder,
                 TreeRootMessage,
             },
-            utils::make_simple_tooltip,
+            utils::{ImageButtonBuilder, make_simple_tooltip},
             widget::{WidgetBuilder, WidgetMessage},
-            window::{WindowBuilder, WindowTitle},
-            wrap_panel::WrapPanelBuilder,
+            window::{Window, WindowBuilder, WindowTitle},
+            wrap_panel::{WrapPanel, WrapPanelBuilder},
         },
         resource::texture::TextureResource,
     },
@@ -55,18 +61,6 @@ use crate::{
     utils::window_content,
     world::item::{DropAnchor, SceneItem, SceneItemBuilder, SceneItemMessage},
 };
-use fyrox::core::color::Color;
-use fyrox::core::pool::HandlesVecExtension;
-use fyrox::core::uuid::{Uuid, uuid};
-use fyrox::gui::button::Button;
-use fyrox::gui::scroll_viewer::ScrollViewer;
-use fyrox::gui::searchbar::SearchBar;
-use fyrox::gui::text_box::EmptyTextPlaceholder;
-use fyrox::gui::toggle::ToggleButton;
-use fyrox::gui::tree::Tree;
-use fyrox::gui::utils::ImageButtonBuilder;
-use fyrox::gui::window::Window;
-use fyrox::gui::wrap_panel::WrapPanel;
 use rust_fuzzy_search::fuzzy_compare;
 use std::{
     borrow::Cow,
@@ -82,6 +76,8 @@ pub mod graph;
 pub mod item;
 pub mod menu;
 pub mod selection;
+
+pub const TREE_SELECTION_FLAG: u32 = 1;
 
 pub struct SceneItemIcon {
     pub icon: TextureResource,
@@ -123,6 +119,8 @@ pub trait WorldViewerDataProvider {
 
     fn selection(&self) -> Vec<ErasedHandle>;
 
+    fn selection_flags(&self) -> u32;
+
     fn on_change_hierarchy_request(
         &self,
         child: ErasedHandle,
@@ -134,11 +132,19 @@ pub trait WorldViewerDataProvider {
 
     fn validate(&self) -> Vec<(ErasedHandle, Result<(), String>)>;
 
-    fn on_selection_changed(&self, new_selection: &[ErasedHandle]);
+    fn on_selection_changed(&self, new_selection: &[ErasedHandle], from_tree: bool);
 }
 
 pub trait WorldViewerItemContextMenu {
     fn menu(&self) -> RcUiNodeHandle;
+}
+
+#[derive(Debug, Copy, Clone, PartialOrd, PartialEq, Eq, Ord, Hash, Default)]
+pub enum SelectionSyncMode {
+    None,
+    Select,
+    #[default]
+    SelectAndLocate,
 }
 
 pub struct WorldViewer {
@@ -149,10 +155,7 @@ pub struct WorldViewer {
     search_bar: Handle<SearchBar>,
     filter: String,
     stack: Vec<(Handle<UiNode>, ErasedHandle)>,
-    /// Hack. Due to delayed execution of UI code we can't sync immediately after we
-    /// did sync_to_model, instead we defer selection syncing to post_update() - at
-    /// this moment UI is completely built and we can do syncing.
-    pub sync_selection: bool,
+    pub selection_sync_mode: SelectionSyncMode,
     node_path: Handle<WrapPanel>,
     breadcrumbs: HashMap<Handle<Button>, Handle<UiNode>>,
     collapse_all: Handle<Button>,
@@ -380,7 +383,7 @@ impl WorldViewer {
             tree_root,
             node_path,
             stack: Default::default(),
-            sync_selection: false,
+            selection_sync_mode: SelectionSyncMode::None,
             breadcrumbs: Default::default(),
             locate_selection,
             collapse_all,
@@ -685,6 +688,16 @@ impl WorldViewer {
         self.apply_filter(data_provider, ui)
     }
 
+    pub fn on_message(&mut self, message: &Message, data_provider: &dyn WorldViewerDataProvider) {
+        if let Message::SelectionChanged { .. } = message {
+            if (data_provider.selection_flags() & TREE_SELECTION_FLAG) == TREE_SELECTION_FLAG {
+                self.selection_sync_mode = SelectionSyncMode::Select;
+            } else {
+                self.selection_sync_mode = SelectionSyncMode::SelectAndLocate;
+            }
+        }
+    }
+
     pub fn handle_ui_message(
         &mut self,
         message: &UiMessage,
@@ -692,18 +705,14 @@ impl WorldViewer {
         ui: &UserInterface,
         settings: &mut Settings,
     ) {
-        if let Some(TreeRootMessage::Select(selection)) = message.data::<TreeRootMessage>() {
-            if message.destination() == self.tree_root
-                && message.direction() == MessageDirection::FromWidget
-            {
-                self.handle_selection(selection, data_provider, ui);
-            }
-        } else if let Some(&WidgetMessage::Drop(node)) = message.data::<WidgetMessage>() {
+        if let Some(TreeRootMessage::Select(selection)) = message.data_from(self.tree_root) {
+            self.handle_selection(selection, data_provider, ui, true);
+        } else if let Some(&WidgetMessage::Drop(node)) = message.data() {
             self.handle_drop(ui, data_provider, message.destination(), node);
-        } else if let Some(ButtonMessage::Click) = message.data::<ButtonMessage>() {
+        } else if let Some(ButtonMessage::Click) = message.data() {
             if let Some(&view) = self.breadcrumbs.get(&message.destination().to_variant()) {
                 if let Ok(graph_node) = ui.try_get_of_type::<SceneItem>(view) {
-                    data_provider.on_selection_changed(&[graph_node.entity_handle]);
+                    data_provider.on_selection_changed(&[graph_node.entity_handle], false);
                 }
             } else if message.destination() == self.collapse_all {
                 ui.send(self.tree_root, TreeRootMessage::CollapseAll);
@@ -712,19 +721,15 @@ impl WorldViewer {
             } else if message.destination() == self.locate_selection {
                 self.locate_selection(&data_provider.selection(), ui)
             }
-        } else if let Some(ToggleButtonMessage::Toggled(value)) = message.data() {
-            if message.destination() == self.track_selection {
-                settings.modify().selection.track_selection = *value;
-                if *value {
-                    self.locate_selection(&data_provider.selection(), ui);
-                }
+        } else if let Some(ToggleButtonMessage::Toggled(value)) =
+            message.data_from(self.track_selection)
+        {
+            settings.modify().selection.track_selection = *value;
+            if *value {
+                self.locate_selection(&data_provider.selection(), ui);
             }
-        } else if let Some(SearchBarMessage::Text(text)) = message.data() {
-            if message.destination() == self.search_bar
-                && message.direction == MessageDirection::FromWidget
-            {
-                self.set_filter(text.clone(), data_provider, ui);
-            }
+        } else if let Some(SearchBarMessage::Text(text)) = message.data_from(self.search_bar) {
+            self.set_filter(text.clone(), data_provider, ui);
         } else if let Some(TreeMessage::Expand { expand, .. }) = message.data()
             && let Some(scene_view_item) = ui
                 .node(message.destination())
@@ -771,12 +776,14 @@ impl WorldViewer {
         selection: &[Handle<Tree>],
         data_provider: &dyn WorldViewerDataProvider,
         ui: &UserInterface,
+        from_tree: bool,
     ) {
         data_provider.on_selection_changed(
             &selection
                 .iter()
                 .map(|selected_item| ui[selected_item.transmute::<SceneItem>()].entity_handle)
                 .collect::<Vec<_>>(),
+            from_tree,
         );
     }
 
@@ -823,16 +830,16 @@ impl WorldViewer {
         ui: &mut UserInterface,
         settings: &Settings,
     ) {
-        // Hack. See `self.sync_selection` for details.
-        if self.sync_selection {
+        if self.selection_sync_mode != SelectionSyncMode::None {
             let trees = self.map_selection(&data_provider.selection(), ui).to_any();
             ui.send_sync(self.tree_root, TreeRootMessage::Select(trees));
             self.update_breadcrumbs(ui, data_provider);
-            if settings.selection.track_selection {
+            if settings.selection.track_selection
+                && self.selection_sync_mode == SelectionSyncMode::SelectAndLocate
+            {
                 self.locate_selection(&data_provider.selection(), ui);
             }
-
-            self.sync_selection = false;
+            self.selection_sync_mode = SelectionSyncMode::None;
         }
     }
 

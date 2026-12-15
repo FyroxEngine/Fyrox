@@ -239,6 +239,7 @@ impl CommandTrait for PasteWidgetCommand {
 
                     let mut selection = Selection::new(UiSelection {
                         widgets: paste_result.root_nodes.clone(),
+                        flags: 0,
                     });
                     std::mem::swap(ctx.selection, &mut selection);
 

@@ -54,6 +54,7 @@ pub mod world;
 
 pub use fyrox;
 
+use crate::world::SelectionSyncMode;
 use crate::{
     asset::{AssetBrowser, item::AssetItem},
     command::{Command, CommandTrait, panel::CommandStackViewer},
@@ -1958,7 +1959,7 @@ impl Editor {
 
         self.poll_ui_messages();
 
-        self.world_viewer.sync_selection = true;
+        self.world_viewer.selection_sync_mode = SelectionSyncMode::default();
 
         let scene = self.scenes.current_scene_entry_mut();
         self.scene_viewer
@@ -2371,11 +2372,33 @@ impl Editor {
                     entry
                         .controller
                         .on_message(&message, &entry.selection, &mut self.engine);
-                needs_sync |=
-                    entry
-                        .controller
-                        .on_message(&message, &entry.selection, &mut self.engine);
                 self.scene_viewer.handle_message(&message, &mut self.engine);
+
+                if let Some(game_scene) = entry.controller.downcast_ref::<GameScene>() {
+                    self.world_viewer.on_message(
+                        &message,
+                        &EditorSceneWrapper {
+                            selection: &entry.selection,
+                            game_scene,
+                            scene: &mut self.engine.scenes[game_scene.scene],
+                            sender: &self.message_sender,
+                            path: entry.path.as_deref(),
+                            resource_manager: &self.engine.resource_manager,
+                            instantiation_scale: self.settings.model.instantiation_scale,
+                        },
+                    );
+                } else if let Some(ui_scene) = entry.controller.downcast_mut::<UiScene>() {
+                    self.world_viewer.on_message(
+                        &message,
+                        &UiSceneWorldViewerDataProvider {
+                            ui: &mut ui_scene.ui,
+                            path: entry.path.as_deref(),
+                            selection: &entry.selection,
+                            sender: &self.message_sender,
+                            resource_manager: &self.engine.resource_manager,
+                        },
+                    );
+                }
 
                 match message {
                     Message::DoCommand(command) => {
@@ -2389,9 +2412,6 @@ impl Editor {
                     }
                     Message::ClearCurrentSceneCommandStack => {
                         needs_sync |= self.clear_current_scene_command_stack();
-                    }
-                    Message::SelectionChanged { .. } => {
-                        self.world_viewer.sync_selection = true;
                     }
                     Message::SaveScene { id: scene, path } => self.save_scene(scene, path),
                     Message::AddScene { scene, path } => {

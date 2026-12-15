@@ -44,6 +44,7 @@ use fyrox::scene::node::NodeTrait;
 #[derive(Debug, Default, Clone, Eq)]
 pub struct GraphSelection {
     pub nodes: Vec<Handle<Node>>,
+    pub flags: u32,
 }
 
 impl SelectionContainer for GraphSelection {
@@ -161,6 +162,7 @@ impl GraphSelection {
     pub fn from_list(nodes: Vec<Handle<Node>>) -> Self {
         Self {
             nodes: nodes.into_iter().filter(|h| h.is_some()).collect(),
+            flags: 0,
         }
     }
 
@@ -169,9 +171,13 @@ impl GraphSelection {
         if node.is_none() {
             Self {
                 nodes: Default::default(),
+                flags: 0,
             }
         } else {
-            Self { nodes: vec![node] }
+            Self {
+                nodes: vec![node],
+                flags: 0,
+            }
         }
     }
 

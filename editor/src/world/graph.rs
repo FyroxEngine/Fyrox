@@ -42,7 +42,7 @@ use crate::{
         },
     },
     message::MessageSender,
-    scene_item_icon,
+    scene_item_icon, world,
     world::{WorldViewerDataProvider, item::DropAnchor, selection::GraphSelection},
 };
 use fyrox::core::NameProvider;
@@ -169,6 +169,13 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
         }
     }
 
+    fn selection_flags(&self) -> u32 {
+        self.selection
+            .as_graph()
+            .map(|s| s.flags)
+            .unwrap_or_default()
+    }
+
     fn on_change_hierarchy_request(
         &self,
         child: ErasedHandle,
@@ -258,14 +265,17 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
             .collect()
     }
 
-    fn on_selection_changed(&self, selection: &[ErasedHandle]) {
+    fn on_selection_changed(&self, selection: &[ErasedHandle], from_tree: bool) {
         let mut new_selection = Selection::default();
         for &selected_item in selection {
             match new_selection.as_graph_mut() {
                 Some(selection) => selection.insert_or_exclude(selected_item.into()),
                 None => {
-                    new_selection =
-                        Selection::new(GraphSelection::single_or_empty(selected_item.into()));
+                    let mut graph_selection = GraphSelection::single_or_empty(selected_item.into());
+                    if from_tree {
+                        graph_selection.flags = world::TREE_SELECTION_FLAG;
+                    }
+                    new_selection = Selection::new(graph_selection);
                 }
             }
         }
