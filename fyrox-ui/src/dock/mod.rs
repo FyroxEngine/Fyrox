@@ -265,9 +265,11 @@ impl DockingManager {
                             windows: ref tile_windows,
                             ..
                         } => {
-                            for w in tile_windows.clone() {
-                                ui.unlink_node(w);
-                                windows.push(w);
+                            for window in tile_windows.clone() {
+                                if ui.is_valid_handle(window) {
+                                    ui.unlink_node(window);
+                                    windows.push(window);
+                                }
                             }
                         }
                         TileContent::VerticalTiles { tiles, .. }
@@ -293,10 +295,10 @@ impl DockingManager {
             for floating_window_desc in layout_descriptor.floating_windows.iter() {
                 if floating_window_desc.name.is_empty() {
                     Log::warn(
-                        "Floating window name is empty, wrong widget will be used as a \
-                        floating window. Assign a unique name to the floating window used in a docking \
-                        manager!",
+                        "Floating window name is empty! Assign a unique name to the floating \
+                        window used in a docking manager!",
                     );
+                    continue;
                 }
 
                 let floating_window = ui
