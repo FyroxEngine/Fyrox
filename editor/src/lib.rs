@@ -294,7 +294,7 @@ pub fn make_color_material(color: Color) -> MaterialResource {
     MaterialResource::new_embedded(material)
 }
 
-pub fn set_mesh_diffuse_color(mesh: &mut Mesh, color: Color) {
+pub fn set_mesh_diffuse_color(mesh: &Mesh, color: Color) {
     for surface in mesh.surfaces() {
         surface
             .material()

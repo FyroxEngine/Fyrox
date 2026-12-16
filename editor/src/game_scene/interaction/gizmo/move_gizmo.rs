@@ -26,30 +26,30 @@ use crate::{
             color::Color,
             math::Matrix4Ext,
             pool::Handle,
+            reflect::prelude::*,
         },
         graph::SceneGraph,
         scene::{
             Scene,
             base::BaseBuilder,
+            camera::Camera,
             graph::Graph,
             mesh::{
-                MeshBuilder, RenderPath,
+                Mesh, MeshBuilder, RenderPath,
                 surface::{SurfaceBuilder, SurfaceData, SurfaceResource},
             },
             node::Node,
-            pivot::PivotBuilder,
+            pivot::{Pivot, PivotBuilder},
             transform::{Transform, TransformBuilder},
         },
     },
-    game_scene::interaction::{gizmo::utils, plane::PlaneKind},
-    game_scene::{GameScene, Selection},
+    game_scene::{
+        GameScene, Selection,
+        interaction::{gizmo::utils, plane::PlaneKind},
+    },
     make_color_material, set_mesh_diffuse_color,
     settings::Settings,
 };
-use fyrox::core::reflect::prelude::*;
-use fyrox::scene::camera::Camera;
-use fyrox::scene::mesh::Mesh;
-use fyrox::scene::pivot::Pivot;
 
 #[derive(PartialEq, Reflect, Debug, Clone)]
 #[reflect(type_uuid = "060abe31-ce96-4696-aa5d-e44e9639df0e")]
@@ -253,16 +253,16 @@ impl MoveGizmo {
     }
 
     pub fn reset_state(&self, graph: &mut Graph) {
-        set_mesh_diffuse_color(&mut graph[self.x_axis], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.x_arrow], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.y_axis], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.y_arrow], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.z_axis], Color::BLUE);
-        set_mesh_diffuse_color(&mut graph[self.z_arrow], Color::BLUE);
-        set_mesh_diffuse_color(&mut graph[self.zx_plane], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.yz_plane], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.xy_plane], Color::BLUE);
-        set_mesh_diffuse_color(&mut graph[self.smart_dot], Color::WHITE);
+        set_mesh_diffuse_color(&graph[self.x_axis], Color::RED);
+        set_mesh_diffuse_color(&graph[self.x_arrow], Color::RED);
+        set_mesh_diffuse_color(&graph[self.y_axis], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.y_arrow], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.z_axis], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.z_arrow], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.zx_plane], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.yz_plane], Color::RED);
+        set_mesh_diffuse_color(&graph[self.xy_plane], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.smart_dot], Color::WHITE);
     }
 
     pub fn apply_mode(&self, mode: Option<PlaneKind>, graph: &mut Graph) {
@@ -272,30 +272,22 @@ impl MoveGizmo {
         if let Some(mode) = mode {
             let yellow = Color::opaque(255, 255, 0);
             match mode {
-                PlaneKind::SMART => {
-                    set_mesh_diffuse_color(&mut graph[self.smart_dot], yellow);
-                }
+                PlaneKind::SMART => set_mesh_diffuse_color(&graph[self.smart_dot], yellow),
                 PlaneKind::X => {
-                    set_mesh_diffuse_color(&mut graph[self.x_axis], yellow);
-                    set_mesh_diffuse_color(&mut graph[self.x_arrow], yellow);
+                    set_mesh_diffuse_color(&graph[self.x_axis], yellow);
+                    set_mesh_diffuse_color(&graph[self.x_arrow], yellow);
                 }
                 PlaneKind::Y => {
-                    set_mesh_diffuse_color(&mut graph[self.y_axis], yellow);
-                    set_mesh_diffuse_color(&mut graph[self.y_arrow], yellow);
+                    set_mesh_diffuse_color(&graph[self.y_axis], yellow);
+                    set_mesh_diffuse_color(&graph[self.y_arrow], yellow);
                 }
                 PlaneKind::Z => {
-                    set_mesh_diffuse_color(&mut graph[self.z_axis], yellow);
-                    set_mesh_diffuse_color(&mut graph[self.z_arrow], yellow);
+                    set_mesh_diffuse_color(&graph[self.z_axis], yellow);
+                    set_mesh_diffuse_color(&graph[self.z_arrow], yellow);
                 }
-                PlaneKind::XY => {
-                    set_mesh_diffuse_color(&mut graph[self.xy_plane], yellow);
-                }
-                PlaneKind::YZ => {
-                    set_mesh_diffuse_color(&mut graph[self.yz_plane], yellow);
-                }
-                PlaneKind::ZX => {
-                    set_mesh_diffuse_color(&mut graph[self.zx_plane], yellow);
-                }
+                PlaneKind::XY => set_mesh_diffuse_color(&graph[self.xy_plane], yellow),
+                PlaneKind::YZ => set_mesh_diffuse_color(&graph[self.yz_plane], yellow),
+                PlaneKind::ZX => set_mesh_diffuse_color(&graph[self.zx_plane], yellow),
             }
         }
     }

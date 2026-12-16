@@ -187,13 +187,13 @@ impl ScaleGizmo {
     }
 
     pub fn reset_state(&self, graph: &mut Graph) {
-        set_mesh_diffuse_color(&mut graph[self.origin], Color::opaque(0, 255, 255));
-        set_mesh_diffuse_color(&mut graph[self.x_axis], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.x_arrow], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.y_axis], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.y_arrow], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.z_axis], Color::BLUE);
-        set_mesh_diffuse_color(&mut graph[self.z_arrow], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.origin], Color::opaque(0, 255, 255));
+        set_mesh_diffuse_color(&graph[self.x_axis], Color::RED);
+        set_mesh_diffuse_color(&graph[self.x_arrow], Color::RED);
+        set_mesh_diffuse_color(&graph[self.y_axis], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.y_arrow], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.z_axis], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.z_arrow], Color::BLUE);
     }
 
     pub fn set_mode(&mut self, mode: ScaleGizmoMode, graph: &mut Graph) {
@@ -206,19 +206,19 @@ impl ScaleGizmo {
         match self.mode {
             ScaleGizmoMode::None => (),
             ScaleGizmoMode::X => {
-                set_mesh_diffuse_color(&mut graph[self.x_axis], yellow);
-                set_mesh_diffuse_color(&mut graph[self.x_arrow], yellow);
+                set_mesh_diffuse_color(&graph[self.x_axis], yellow);
+                set_mesh_diffuse_color(&graph[self.x_arrow], yellow);
             }
             ScaleGizmoMode::Y => {
-                set_mesh_diffuse_color(&mut graph[self.y_axis], yellow);
-                set_mesh_diffuse_color(&mut graph[self.y_arrow], yellow);
+                set_mesh_diffuse_color(&graph[self.y_axis], yellow);
+                set_mesh_diffuse_color(&graph[self.y_arrow], yellow);
             }
             ScaleGizmoMode::Z => {
-                set_mesh_diffuse_color(&mut graph[self.z_axis], yellow);
-                set_mesh_diffuse_color(&mut graph[self.z_arrow], yellow);
+                set_mesh_diffuse_color(&graph[self.z_axis], yellow);
+                set_mesh_diffuse_color(&graph[self.z_arrow], yellow);
             }
             ScaleGizmoMode::Uniform => {
-                set_mesh_diffuse_color(&mut graph[self.origin], yellow);
+                set_mesh_diffuse_color(&graph[self.origin], yellow);
             }
         }
     }

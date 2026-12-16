@@ -146,9 +146,9 @@ impl RotationGizmo {
     }
 
     pub fn reset_state(&self, graph: &mut Graph) {
-        set_mesh_diffuse_color(&mut graph[self.x_axis], Color::RED);
-        set_mesh_diffuse_color(&mut graph[self.y_axis], Color::GREEN);
-        set_mesh_diffuse_color(&mut graph[self.z_axis], Color::BLUE);
+        set_mesh_diffuse_color(&graph[self.x_axis], Color::RED);
+        set_mesh_diffuse_color(&graph[self.y_axis], Color::GREEN);
+        set_mesh_diffuse_color(&graph[self.z_axis], Color::BLUE);
     }
 
     pub fn set_mode(&mut self, mode: RotateGizmoMode, graph: &mut Graph) {
@@ -159,15 +159,9 @@ impl RotationGizmo {
 
         let yellow = Color::opaque(255, 255, 0);
         match self.mode {
-            RotateGizmoMode::Pitch => {
-                set_mesh_diffuse_color(&mut graph[self.x_axis], yellow);
-            }
-            RotateGizmoMode::Yaw => {
-                set_mesh_diffuse_color(&mut graph[self.y_axis], yellow);
-            }
-            RotateGizmoMode::Roll => {
-                set_mesh_diffuse_color(&mut graph[self.z_axis], yellow);
-            }
+            RotateGizmoMode::Pitch => set_mesh_diffuse_color(&graph[self.x_axis], yellow),
+            RotateGizmoMode::Yaw => set_mesh_diffuse_color(&graph[self.y_axis], yellow),
+            RotateGizmoMode::Roll => set_mesh_diffuse_color(&graph[self.z_axis], yellow),
         }
     }
 
