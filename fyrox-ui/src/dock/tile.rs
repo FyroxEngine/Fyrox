@@ -334,7 +334,10 @@ impl Control for Tile {
         }
         match &self.content {
             TileContent::Empty => Vector2::default(),
-            TileContent::Window(handle) => ui[*handle].desired_size(),
+            TileContent::Window(handle) => ui
+                .try_get(*handle)
+                .map(|w| w.desired_size())
+                .unwrap_or_default(),
             TileContent::MultiWindow { index, windows } => {
                 let tabs = ui[self.tabs].desired_size();
                 let body = windows
