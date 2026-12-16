@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 use crate::{
+    Editor,
     command::{Command, CommandGroup, CommandTrait},
     fyrox::{
         core::{
@@ -40,7 +41,16 @@ use crate::{
     world::create::EntityCreatorMode,
 };
 use fyrox::core::err;
+use std::fmt::{Debug, Formatter};
 use std::{path::PathBuf, sync::mpsc::Sender, sync::mpsc::channel};
+
+pub struct DeferredAction(pub Box<dyn FnOnce(&mut Editor) + 'static>);
+
+impl Debug for DeferredAction {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "DeferredAction")
+    }
+}
 
 #[derive(Debug)]
 pub enum Message {
@@ -123,6 +133,7 @@ pub enum Message {
     SetAssetBrowserCurrentDir(PathBuf),
     OpenEntityCreator(EntityCreatorMode),
     Any(Box<dyn Any>),
+    DeferredCall(DeferredAction),
 }
 
 impl Message {
@@ -161,6 +172,13 @@ impl MessageSender {
         C: CommandTrait,
     {
         self.send(Message::DoCommand(Command::new(cmd)))
+    }
+
+    pub fn do_deferred<F>(&self, action: F)
+    where
+        F: FnOnce(&mut Editor) + 'static,
+    {
+        self.send(Message::DeferredCall(DeferredAction(Box::new(action))))
     }
 
     pub fn send(&self, message: Message) {

@@ -2546,6 +2546,9 @@ impl Editor {
                             self.engine.user_interfaces.first_mut(),
                         );
                     }
+                    Message::DeferredCall(action) => {
+                        action.0(self);
+                    }
                     _ => (),
                 }
             }
