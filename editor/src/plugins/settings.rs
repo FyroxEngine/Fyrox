@@ -126,52 +126,57 @@ impl SettingsWindow {
         .add_row(Row::stretch())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_width(700.0).with_height(800.0))
-            .open(false)
-            .with_title(WindowTitle::text("Settings"))
-            .with_tab_label("Settings")
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_child(search_bar)
-                        .with_child(inner_content)
-                        .with_child(
-                            StackPanelBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(2)
-                                    .with_horizontal_alignment(HorizontalAlignment::Right)
-                                    .with_child({
-                                        default = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_width(80.0)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("Default")
-                                        .build(ctx);
-                                        default
-                                    })
-                                    .with_child({
-                                        ok = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_width(80.0)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("OK")
-                                        .build(ctx);
-                                        ok
-                                    }),
-                            )
-                            .with_orientation(Orientation::Horizontal)
-                            .build(ctx),
-                        ),
-                )
-                .add_row(Row::strict(25.0))
-                .add_row(Row::stretch())
-                .add_row(Row::strict(25.0))
-                .add_column(Column::stretch())
-                .build(ctx),
+        let window = WindowBuilder::new(
+            WidgetBuilder::new()
+                .with_name("EditorSettings")
+                .with_width(700.0)
+                .with_height(800.0),
+        )
+        .open(false)
+        .with_title(WindowTitle::text("Settings"))
+        .with_tab_label("Settings")
+        .with_content(
+            GridBuilder::new(
+                WidgetBuilder::new()
+                    .with_child(search_bar)
+                    .with_child(inner_content)
+                    .with_child(
+                        StackPanelBuilder::new(
+                            WidgetBuilder::new()
+                                .on_row(2)
+                                .with_horizontal_alignment(HorizontalAlignment::Right)
+                                .with_child({
+                                    default = ButtonBuilder::new(
+                                        WidgetBuilder::new()
+                                            .with_width(80.0)
+                                            .with_margin(Thickness::uniform(1.0)),
+                                    )
+                                    .with_text("Default")
+                                    .build(ctx);
+                                    default
+                                })
+                                .with_child({
+                                    ok = ButtonBuilder::new(
+                                        WidgetBuilder::new()
+                                            .with_width(80.0)
+                                            .with_margin(Thickness::uniform(1.0)),
+                                    )
+                                    .with_text("OK")
+                                    .build(ctx);
+                                    ok
+                                }),
+                        )
+                        .with_orientation(Orientation::Horizontal)
+                        .build(ctx),
+                    ),
             )
-            .build(ctx);
+            .add_row(Row::strict(25.0))
+            .add_row(Row::stretch())
+            .add_row(Row::strict(25.0))
+            .add_column(Column::stretch())
+            .build(ctx),
+        )
+        .build(ctx);
 
         Self {
             window,
