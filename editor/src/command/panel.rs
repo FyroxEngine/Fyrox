@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Message, Mode,
     fyrox::{
@@ -109,30 +110,31 @@ impl CommandStackViewer {
         .add_row(Row::auto())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("CommandStackPanel"))
-            .with_title(WindowTitle::text("Command Stack"))
-            .with_tab_label("Commands")
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new().with_child(buttons).with_child(
-                        ScrollViewerBuilder::new(
-                            WidgetBuilder::new()
-                                .with_margin(Thickness::uniform(1.0))
-                                .on_row(1),
-                        )
-                        .with_content({
-                            list = ListViewBuilder::new(WidgetBuilder::new()).build(ctx);
-                            list
-                        })
-                        .build(ctx),
-                    ),
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::COMMAND_STACK_TILE))
+                .with_title(WindowTitle::text("Command Stack"))
+                .with_tab_label("Commands")
+                .with_content(
+                    GridBuilder::new(
+                        WidgetBuilder::new().with_child(buttons).with_child(
+                            ScrollViewerBuilder::new(
+                                WidgetBuilder::new()
+                                    .with_margin(Thickness::uniform(1.0))
+                                    .on_row(1),
+                            )
+                            .with_content({
+                                list = ListViewBuilder::new(WidgetBuilder::new()).build(ctx);
+                                list
+                            })
+                            .build(ctx),
+                        ),
+                    )
+                    .add_column(Column::stretch())
+                    .add_row(Row::auto())
+                    .add_row(Row::stretch())
+                    .build(ctx),
                 )
-                .add_column(Column::stretch())
-                .add_row(Row::auto())
-                .add_row(Row::stretch())
-                .build(ctx),
-            )
-            .build(ctx);
+                .build(ctx);
 
         Self {
             window,

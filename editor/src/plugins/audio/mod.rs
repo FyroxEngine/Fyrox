@@ -28,7 +28,6 @@ use crate::{
     plugin::EditorPlugin,
     plugins::inspector::InspectorPlugin,
 };
-use fyrox::gui::dock::{TileContent, TileMessage};
 
 use panel::AudioPanel;
 use preview::AudioPreviewPanel;
@@ -59,10 +58,6 @@ impl EditorPlugin for AudioPlugin {
             &mut editor.engine,
             editor.message_sender.clone(),
             editor.asset_browser.preview_sender.clone(),
-        );
-        editor.engine.user_interfaces.first().send(
-            editor.default_tiles.audio_tile,
-            TileMessage::Content(TileContent::Window(self.audio_panel.window)),
         );
     }
 

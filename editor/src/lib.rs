@@ -54,6 +54,7 @@ pub mod world;
 
 pub use fyrox;
 
+use crate::settings::windows::WindowsSettings;
 use crate::world::SelectionSyncMode;
 use crate::{
     asset::{AssetBrowser, item::AssetItem},
@@ -96,11 +97,7 @@ use crate::{
             button::ButtonBuilder,
             clipboard::ClipboardContainer,
             constructor::new_widget_constructor_container,
-            dock::Tile,
-            dock::{
-                DockingManager, DockingManagerBuilder, DockingManagerMessage, TileBuilder,
-                TileContent, config::DockingManagerLayoutDescriptor,
-            },
+            dock::{DockingManager, DockingManagerBuilder, DockingManagerMessage},
             dropdown_list::DropdownListBuilder,
             file_browser::{
                 FileSelector, FileSelectorBuilder, FileSelectorMode, FileType, PathFilter,
@@ -395,10 +392,6 @@ impl UpdateLoopState {
     }
 }
 
-pub struct DefaultDockingManagerTiles {
-    pub audio_tile: Handle<Tile>,
-}
-
 pub struct Editor {
     pub game_loop_data: GameLoopData,
     pub scenes: SceneContainer,
@@ -421,7 +414,6 @@ pub struct Editor {
     pub scene_settings: SceneSettingsWindow,
     pub bbcode_panel: BBCodePanel,
     pub docking_manager: Handle<DockingManager>,
-    pub default_tiles: DefaultDockingManagerTiles,
     pub node_removal_dialog: NodeRemovalDialog,
     pub engine: Engine,
     pub plugins: EditorPluginsContainer,
@@ -442,12 +434,12 @@ pub struct Editor {
     pub user_project_version: String,
     pub loading_scenes: Arc<Mutex<FxHashSet<PathBuf>>>,
     pub scene_loading_window: Option<SceneLoadingWindow>,
-    pub default_layout: DockingManagerLayoutDescriptor,
     pub startup_data: Option<StartupData>,
     pub resource_event_receiver: Receiver<ResourceEvent>,
     /// Allows you to register your property editors for custom types.
     pub property_editors: Arc<PropertyEditorDefinitionContainer>,
     pub clipboard: ClipboardContainer,
+    pub need_apply_layout: bool,
 }
 
 fn make_dark_style() -> StyleResource {
@@ -653,109 +645,13 @@ impl Editor {
         let scene_settings = SceneSettingsWindow::new(ctx, property_editors.clone());
 
         let docking_manager;
-        let audio_tile;
         let root_grid = GridBuilder::new(
             WidgetBuilder::new()
                 .with_width(inner_size.width)
                 .with_height(inner_size.height)
                 .with_child(menu.menu)
                 .with_child({
-                    docking_manager =
-                        DockingManagerBuilder::new(WidgetBuilder::new().on_row(1).with_child({
-                            TileBuilder::new(WidgetBuilder::new())
-                                .with_content(TileContent::VerticalTiles {
-                                    splitter: 0.75,
-                                    tiles: [
-                                        TileBuilder::new(WidgetBuilder::new())
-                                            .with_content(TileContent::HorizontalTiles {
-                                                splitter: 0.25,
-                                                tiles: [
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_window(world_outliner.window)
-                                                        .build(ctx),
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.66,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_window(
-                                                                        scene_viewer.window(),
-                                                                    )
-                                                                    .build(ctx),
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_window(
-                                                                        inspector_plugin.window,
-                                                                    )
-                                                                    .build(ctx),
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                ],
-                                            })
-                                            .build(ctx),
-                                        TileBuilder::new(WidgetBuilder::new())
-                                            .with_content(TileContent::HorizontalTiles {
-                                                splitter: 0.66,
-                                                tiles: [
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.80,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_window(
-                                                                        asset_browser.window,
-                                                                    )
-                                                                    .build(ctx),
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_window(
-                                                                        command_stack_viewer.window,
-                                                                    )
-                                                                    .build(ctx),
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.5,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_window(log.window)
-                                                                    .build(ctx),
-                                                                    {
-                                                                        audio_tile =
-                                                                            TileBuilder::new(
-                                                                                WidgetBuilder::new(
-                                                                                ),
-                                                                            )
-                                                                            .build(ctx);
-                                                                        audio_tile
-                                                                    },
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                ],
-                                            })
-                                            .build(ctx),
-                                    ],
-                                })
-                                .build(ctx)
-                        }))
+                    docking_manager = DockingManagerBuilder::new(WidgetBuilder::new().on_row(1))
                         .with_floating_windows(vec![scene_settings.window])
                         .build(ctx);
                     docking_manager
@@ -783,13 +679,6 @@ impl Editor {
             1.0 / 60.0,
             &Default::default(),
         );
-        let default_layout = ui[docking_manager].layout(ui);
-        if let Some(layout) = settings.windows.layout.as_ref() {
-            ui.send(
-                docking_manager,
-                DockingManagerMessage::Layout(layout.clone()),
-            );
-        }
 
         let scenes = SceneContainer::new(&mut engine, &settings, message_sender.clone());
         let editor = Self {
@@ -806,7 +695,6 @@ impl Editor {
             exit_message_box: Handle::NONE,
             configurator,
             log,
-            default_tiles: DefaultDockingManagerTiles { audio_tile },
             command_stack_viewer,
             validation_message_box,
             settings,
@@ -841,11 +729,11 @@ impl Editor {
             user_project_version: Default::default(),
             loading_scenes: Default::default(),
             scene_loading_window: None,
-            default_layout,
             startup_data: startup_data.clone(),
             resource_event_receiver,
             property_editors,
             clipboard: Default::default(),
+            need_apply_layout: true,
         };
 
         let mut startup_scenes = editor
@@ -2289,8 +2177,23 @@ impl Editor {
         }
     }
 
+    fn handle_changed_layout(&mut self) {
+        if self.need_apply_layout {
+            let layout = self.settings.windows.layout.clone();
+            for_each_plugin!(self.plugins => on_before_layout_changed(&layout, self));
+
+            self.engine
+                .user_interfaces
+                .first()
+                .send(self.docking_manager, DockingManagerMessage::Layout(layout));
+
+            self.need_apply_layout = false;
+        }
+    }
+
     fn update(&mut self, dt: f32, loop_controller: ApplicationLoopController) {
         self.handle_reloaded_resources();
+        self.handle_changed_layout();
 
         for_each_plugin!(self.plugins => on_update(self, loop_controller));
 
@@ -2608,23 +2511,16 @@ impl Editor {
     fn save_layout(&mut self) {
         let ui = self.engine.user_interfaces.first();
         let layout = ui[self.docking_manager].layout(ui);
-        self.settings.modify().windows.layout = Some(layout);
+        self.settings.modify().windows.layout = layout;
     }
 
     fn load_layout(&mut self) {
-        if let Some(layout) = self.settings.windows.layout.as_ref() {
-            self.engine.user_interfaces.first().send(
-                self.docking_manager,
-                DockingManagerMessage::Layout(layout.clone()),
-            );
-        }
+        self.need_apply_layout = true;
     }
 
-    fn reset_layout(&self) {
-        self.engine.user_interfaces.first().send(
-            self.docking_manager,
-            DockingManagerMessage::Layout(self.default_layout.clone()),
-        );
+    fn reset_layout(&mut self) {
+        self.settings.modify().windows.layout = WindowsSettings::default_layout();
+        self.need_apply_layout = true;
     }
 
     fn refresh_entity_creator(&mut self) {

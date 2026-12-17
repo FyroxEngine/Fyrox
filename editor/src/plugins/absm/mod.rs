@@ -72,6 +72,7 @@ use fyrox::core::err;
 use fyrox::core::pool::ObjectOrVariantHelper;
 use fyrox::core::uuid::{Uuid, uuid};
 use fyrox::gui::UiNode;
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
 use fyrox::resource::model::Model;
 use fyrox::scene::graph::Graph;
 use fyrox::scene::node::Node;
@@ -791,18 +792,25 @@ impl EditorPlugin for AbsmEditorPlugin {
     fn on_start(&mut self, editor: &mut Editor) {
         let ui = editor.engine.user_interfaces.first_mut();
 
-        if let Some(layout) = editor.settings.windows.layout.as_ref()
-            && layout.has_window(AbsmEditor::WINDOW_NAME)
-        {
-            self.get_or_create_absm_editor(ui, editor.property_editors.clone());
-        }
-
         let ctx = &mut ui.build_ctx();
         self.open_absm_editor = create_menu_item("ABSM Editor", Self::ABSM_EDITOR, vec![], ctx);
         ui.send(
             editor.menu.utils_menu.menu,
             MenuItemMessage::AddItem(self.open_absm_editor),
         );
+    }
+
+    fn on_before_layout_changed(
+        &mut self,
+        layout: &DockingManagerLayoutDescriptor,
+        editor: &mut Editor,
+    ) {
+        if layout.has_window(AbsmEditor::WINDOW_NAME) {
+            self.get_or_create_absm_editor(
+                editor.engine.user_interfaces.first_mut(),
+                editor.property_editors.clone(),
+            );
+        }
     }
 
     fn on_sync_to_model(&mut self, editor: &mut Editor) {

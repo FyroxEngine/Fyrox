@@ -26,6 +26,7 @@ use crate::{
     },
     settings::Settings,
 };
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
 use fyrox::gui::key::HotKey;
 
 define_as_any_trait!(EditorPluginAsAny => EditorPlugin);
@@ -65,6 +66,16 @@ pub trait EditorPlugin: EditorPluginAsAny {
 
     /// This method is called right after the editor was fully initialized. It is guaranteed to be called only once.
     fn on_start(&mut self, #[allow(unused_variables)] editor: &mut Editor) {}
+
+    /// This method is called when the layout of the editor is about to change. It should be used to
+    /// create all the windows that the new layout contains. This is needed because the new layout
+    /// can be applied only to existing windows by their names.
+    fn on_before_layout_changed(
+        &mut self,
+        #[allow(unused_variables)] layout: &DockingManagerLayoutDescriptor,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) {
+    }
 
     /// This method is called when the editor is about to close. It is guaranteed to be called only once.
     fn on_exit(&mut self, #[allow(unused_variables)] editor: &mut Editor) {}

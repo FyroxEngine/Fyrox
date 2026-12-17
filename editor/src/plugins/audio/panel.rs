@@ -18,6 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use super::{
+    bus::{AudioBusView, AudioBusViewBuilder, AudioBusViewMessage},
+    command::{
+        AddOrRemoveAudioBusCommand, LinkAudioBuses, SetDistanceModelCommand,
+        SetHrtfRendererHrirSphereResource, SetRendererCommand,
+    },
+    selection::AudioBusSelection,
+};
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Mode,
     asset::preview::cache::IconRequest,
@@ -51,15 +60,6 @@ use crate::{
 use std::cmp::Ordering;
 use std::sync::mpsc::Sender;
 use strum::VariantNames;
-
-use super::{
-    bus::{AudioBusView, AudioBusViewBuilder, AudioBusViewMessage},
-    command::{
-        AddOrRemoveAudioBusCommand, LinkAudioBuses, SetDistanceModelCommand,
-        SetHrtfRendererHrirSphereResource, SetRendererCommand,
-    },
-    selection::AudioBusSelection,
-};
 
 #[derive(Default)]
 pub struct AudioPanel {
@@ -117,74 +117,78 @@ impl AudioPanel {
         let distance_model;
         let renderer;
         let hrir_resource;
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("AudioPanel"))
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_child(
-                            StackPanelBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(0)
-                                    .with_child(
-                                        TextBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_margin(Thickness::uniform(1.0)),
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::AUDIO_TILE))
+                .with_content(
+                    GridBuilder::new(
+                        WidgetBuilder::new()
+                            .with_child(
+                                StackPanelBuilder::new(
+                                    WidgetBuilder::new()
+                                        .on_row(0)
+                                        .with_child(
+                                            TextBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_margin(Thickness::uniform(1.0)),
+                                            )
+                                            .with_vertical_text_alignment(VerticalAlignment::Center)
+                                            .with_text("DM")
+                                            .build(ctx),
                                         )
-                                        .with_vertical_text_alignment(VerticalAlignment::Center)
-                                        .with_text("DM")
-                                        .build(ctx),
-                                    )
-                                    .with_child({
-                                        distance_model = DropdownListBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_tab_index(Some(0))
-                                                .with_margin(Thickness::uniform(1.0))
-                                                .with_width(130.0)
-                                                .with_tooltip(make_simple_tooltip(
-                                                    ctx,
-                                                    "Distance Model. Defines the method of \
+                                        .with_child({
+                                            distance_model = DropdownListBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_tab_index(Some(0))
+                                                    .with_margin(Thickness::uniform(1.0))
+                                                    .with_width(130.0)
+                                                    .with_tooltip(make_simple_tooltip(
+                                                        ctx,
+                                                        "Distance Model. Defines the method of \
                                                     calculating distance attenuation for sound \
                                                     sources.",
-                                                )),
+                                                    )),
+                                            )
+                                            .with_items(
+                                                DistanceModel::VARIANTS
+                                                    .iter()
+                                                    .map(|v| make_dropdown_list_option(ctx, v))
+                                                    .collect::<Vec<_>>(),
+                                            )
+                                            .build(ctx);
+                                            distance_model
+                                        })
+                                        .with_child(
+                                            TextBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_margin(Thickness::uniform(1.0)),
+                                            )
+                                            .with_vertical_text_alignment(VerticalAlignment::Center)
+                                            .with_text("Renderer")
+                                            .build(ctx),
                                         )
-                                        .with_items(
-                                            DistanceModel::VARIANTS
-                                                .iter()
-                                                .map(|v| make_dropdown_list_option(ctx, v))
-                                                .collect::<Vec<_>>(),
-                                        )
-                                        .build(ctx);
-                                        distance_model
-                                    })
-                                    .with_child(
-                                        TextBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_vertical_text_alignment(VerticalAlignment::Center)
-                                        .with_text("Renderer")
-                                        .build(ctx),
-                                    )
-                                    .with_child({
-                                        renderer = DropdownListBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_tab_index(Some(1))
-                                                .with_margin(Thickness::uniform(1.0))
-                                                .with_width(100.0)
-                                                .with_tooltip(make_simple_tooltip(ctx, "Renderer")),
-                                        )
-                                        .with_items(
-                                            Renderer::VARIANTS
-                                                .iter()
-                                                .map(|v| make_dropdown_list_option(ctx, v))
-                                                .collect::<Vec<_>>(),
-                                        )
-                                        .build(ctx);
-                                        renderer
-                                    })
-                                    .with_child({
-                                        hrir_resource =
-                                            ResourceFieldBuilder::<HrirSphereResourceData>::new(
+                                        .with_child({
+                                            renderer = DropdownListBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_tab_index(Some(1))
+                                                    .with_margin(Thickness::uniform(1.0))
+                                                    .with_width(100.0)
+                                                    .with_tooltip(make_simple_tooltip(
+                                                        ctx, "Renderer",
+                                                    )),
+                                            )
+                                            .with_items(
+                                                Renderer::VARIANTS
+                                                    .iter()
+                                                    .map(|v| make_dropdown_list_option(ctx, v))
+                                                    .collect::<Vec<_>>(),
+                                            )
+                                            .build(ctx);
+                                            renderer
+                                        })
+                                        .with_child({
+                                            hrir_resource = ResourceFieldBuilder::<
+                                                HrirSphereResourceData,
+                                            >::new(
                                                 WidgetBuilder::new().with_tab_index(Some(2)),
                                                 sender,
                                             )
@@ -193,65 +197,65 @@ impl AudioPanel {
                                                 icon_request_sender,
                                                 engine.resource_manager.clone(),
                                             );
-                                        hrir_resource
-                                    }),
+                                            hrir_resource
+                                        }),
+                                )
+                                .with_orientation(Orientation::Horizontal)
+                                .build(ctx),
                             )
-                            .with_orientation(Orientation::Horizontal)
-                            .build(ctx),
-                        )
-                        .with_child({
-                            buses = ListViewBuilder::new(
-                                WidgetBuilder::new().on_row(1).with_tab_index(Some(3)),
-                            )
-                            .with_items_panel(
-                                StackPanelBuilder::new(WidgetBuilder::new())
-                                    .with_orientation(Orientation::Horizontal)
-                                    .build(ctx),
-                            )
-                            .build(ctx);
-                            buses
-                        })
-                        .with_child(
-                            StackPanelBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(2)
-                                    .with_child({
-                                        add_bus = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_tab_index(Some(4))
-                                                .with_width(100.0)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("Add Bus")
-                                        .build(ctx);
-                                        add_bus
-                                    })
-                                    .with_child({
-                                        remove_bus = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_tab_index(Some(5))
-                                                .with_width(100.0)
-                                                .with_enabled(false)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("Remove Bus")
-                                        .build(ctx);
-                                        remove_bus
-                                    }),
-                            )
-                            .with_orientation(Orientation::Horizontal)
-                            .build(ctx),
-                        ),
+                            .with_child({
+                                buses = ListViewBuilder::new(
+                                    WidgetBuilder::new().on_row(1).with_tab_index(Some(3)),
+                                )
+                                .with_items_panel(
+                                    StackPanelBuilder::new(WidgetBuilder::new())
+                                        .with_orientation(Orientation::Horizontal)
+                                        .build(ctx),
+                                )
+                                .build(ctx);
+                                buses
+                            })
+                            .with_child(
+                                StackPanelBuilder::new(
+                                    WidgetBuilder::new()
+                                        .on_row(2)
+                                        .with_child({
+                                            add_bus = ButtonBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_tab_index(Some(4))
+                                                    .with_width(100.0)
+                                                    .with_margin(Thickness::uniform(1.0)),
+                                            )
+                                            .with_text("Add Bus")
+                                            .build(ctx);
+                                            add_bus
+                                        })
+                                        .with_child({
+                                            remove_bus = ButtonBuilder::new(
+                                                WidgetBuilder::new()
+                                                    .with_tab_index(Some(5))
+                                                    .with_width(100.0)
+                                                    .with_enabled(false)
+                                                    .with_margin(Thickness::uniform(1.0)),
+                                            )
+                                            .with_text("Remove Bus")
+                                            .build(ctx);
+                                            remove_bus
+                                        }),
+                                )
+                                .with_orientation(Orientation::Horizontal)
+                                .build(ctx),
+                            ),
+                    )
+                    .add_column(Column::stretch())
+                    .add_row(Row::strict(25.0))
+                    .add_row(Row::stretch())
+                    .add_row(Row::strict(25.0))
+                    .build(ctx),
                 )
-                .add_column(Column::stretch())
-                .add_row(Row::strict(25.0))
-                .add_row(Row::stretch())
-                .add_row(Row::strict(25.0))
-                .build(ctx),
-            )
-            .with_title(WindowTitle::text("Audio Context"))
-            .with_tab_label("Audio")
-            .build(ctx);
+                .with_title(WindowTitle::text("Audio Context"))
+                .with_tab_label("Audio")
+                .build(ctx);
 
         Self {
             window,

@@ -20,6 +20,7 @@
 
 use crate::scene::SceneContainer;
 use crate::scene::entry::EditorSceneEntry;
+use crate::settings::windows::WindowsSettings;
 use crate::{
     DropdownListBuilder, GameScene, Message, Mode, Settings,
     fyrox::{
@@ -501,72 +502,76 @@ impl SceneViewer {
         .build(ctx);
 
         let tab_control;
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("SceneViewer"))
-            .can_close(false)
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_min_size(Vector2::new(0.0, 21.0))
-                        .on_row(0)
-                        .with_child(top_ribbon)
-                        .with_child({
-                            tab_control = TabControlBuilder::new(WidgetBuilder::new().on_row(1))
-                                .with_tab_drag(true)
-                                .build(ctx);
-                            tab_control
-                        })
-                        .with_child(
-                            GridBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(2)
-                                    .with_child({
-                                        frame = ImageBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_child(no_scene_reminder)
-                                                .with_child(scene_gizmo_image)
-                                                .with_allow_drop(true),
-                                        )
-                                        .with_flip(true)
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::SCENE_VIEWER_TILE))
+                .can_close(false)
+                .with_content(
+                    GridBuilder::new(
+                        WidgetBuilder::new()
+                            .with_min_size(Vector2::new(0.0, 21.0))
+                            .on_row(0)
+                            .with_child(top_ribbon)
+                            .with_child({
+                                tab_control =
+                                    TabControlBuilder::new(WidgetBuilder::new().on_row(1))
+                                        .with_tab_drag(true)
                                         .build(ctx);
-                                        frame
-                                    })
-                                    .with_child(
-                                        CanvasBuilder::new(WidgetBuilder::new().with_child({
-                                            selection_frame = BorderBuilder::new(
+                                tab_control
+                            })
+                            .with_child(
+                                GridBuilder::new(
+                                    WidgetBuilder::new()
+                                        .on_row(2)
+                                        .with_child({
+                                            frame = ImageBuilder::new(
                                                 WidgetBuilder::new()
-                                                    .with_visibility(false)
-                                                    .with_background(
-                                                        Brush::Solid(Color::from_rgba(
-                                                            255, 255, 255, 40,
-                                                        ))
-                                                        .into(),
-                                                    )
-                                                    .with_foreground(
-                                                        Brush::Solid(Color::opaque(0, 255, 0))
-                                                            .into(),
-                                                    ),
+                                                    .with_child(no_scene_reminder)
+                                                    .with_child(scene_gizmo_image)
+                                                    .with_allow_drop(true),
                                             )
-                                            .with_stroke_thickness(Thickness::uniform(1.0).into())
+                                            .with_flip(true)
                                             .build(ctx);
-                                            selection_frame
-                                        }))
-                                        .build(ctx),
-                                    ),
-                            )
-                            .add_row(Row::stretch())
-                            .add_column(Column::stretch())
-                            .build(ctx),
-                        ),
+                                            frame
+                                        })
+                                        .with_child(
+                                            CanvasBuilder::new(WidgetBuilder::new().with_child({
+                                                selection_frame = BorderBuilder::new(
+                                                    WidgetBuilder::new()
+                                                        .with_visibility(false)
+                                                        .with_background(
+                                                            Brush::Solid(Color::from_rgba(
+                                                                255, 255, 255, 40,
+                                                            ))
+                                                            .into(),
+                                                        )
+                                                        .with_foreground(
+                                                            Brush::Solid(Color::opaque(0, 255, 0))
+                                                                .into(),
+                                                        ),
+                                                )
+                                                .with_stroke_thickness(
+                                                    Thickness::uniform(1.0).into(),
+                                                )
+                                                .build(ctx);
+                                                selection_frame
+                                            }))
+                                            .build(ctx),
+                                        ),
+                                )
+                                .add_row(Row::stretch())
+                                .add_column(Column::stretch())
+                                .build(ctx),
+                            ),
+                    )
+                    .add_row(Row::strict(30.0))
+                    .add_row(Row::auto())
+                    .add_row(Row::stretch())
+                    .add_column(Column::stretch())
+                    .build(ctx),
                 )
-                .add_row(Row::strict(30.0))
-                .add_row(Row::auto())
-                .add_row(Row::stretch())
-                .add_column(Column::stretch())
-                .build(ctx),
-            )
-            .with_title(WindowTitle::text("Scene Preview"))
-            .with_tab_label("Scene")
-            .build(ctx);
+                .with_title(WindowTitle::text("Scene Preview"))
+                .with_tab_label("Scene")
+                .build(ctx);
 
         let scene_item_menu = SceneItemMenu::new(ctx);
 

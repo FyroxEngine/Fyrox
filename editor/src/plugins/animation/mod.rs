@@ -67,6 +67,7 @@ use crate::{
 };
 use fyrox::core::uuid::uuid;
 use fyrox::gui::UiNode;
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
 use fyrox::scene::node::Node;
 use std::any::Any;
 
@@ -953,12 +954,6 @@ impl EditorPlugin for AnimationEditorPlugin {
     fn on_start(&mut self, editor: &mut Editor) {
         let ui = editor.engine.user_interfaces.first_mut();
 
-        if let Some(layout) = editor.settings.windows.layout.as_ref()
-            && layout.has_window(AnimationEditor::WINDOW_NAME)
-        {
-            self.get_or_create_animation_editor(ui);
-        }
-
         let ctx = &mut ui.build_ctx();
         self.open_animation_editor =
             create_menu_item("Animation Editor", Self::ANIMATION_EDITOR, vec![], ctx);
@@ -966,6 +961,16 @@ impl EditorPlugin for AnimationEditorPlugin {
             editor.menu.utils_menu.menu,
             MenuItemMessage::AddItem(self.open_animation_editor),
         );
+    }
+
+    fn on_before_layout_changed(
+        &mut self,
+        layout: &DockingManagerLayoutDescriptor,
+        editor: &mut Editor,
+    ) {
+        if layout.has_window(AnimationEditor::WINDOW_NAME) {
+            self.get_or_create_animation_editor(editor.engine.user_interfaces.first_mut());
+        }
     }
 
     fn on_sync_to_model(&mut self, editor: &mut Editor) {

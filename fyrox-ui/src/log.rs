@@ -195,7 +195,7 @@ impl LogPanel {
             WidgetBuilder::new()
                 .with_width(400.0)
                 .with_height(200.0)
-                .with_name("LogPanel"),
+                .with_name("LogWindow"),
         )
         .open(open)
         .with_title(WindowTitle::text("Message Log"))

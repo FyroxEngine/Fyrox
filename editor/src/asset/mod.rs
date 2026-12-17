@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 use crate::scene::entry::EditorSceneEntry;
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Message, Mode,
     asset::{
@@ -350,11 +351,12 @@ impl AssetBrowser {
         )
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("AssetBrowser"))
-            .with_title(WindowTitle::text("Asset Browser"))
-            .with_tab_label("Asset Browser")
-            .with_content(docking_manager)
-            .build(ctx);
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::ASSET_BROWSER_TILE))
+                .with_title(WindowTitle::text("Asset Browser"))
+                .with_tab_label("Asset Browser")
+                .with_content(docking_manager)
+                .build(ctx);
 
         let context_menu = AssetItemContextMenu::new(ctx);
 

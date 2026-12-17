@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Message, Mode, Settings,
     asset::item::AssetItem,
@@ -336,7 +337,7 @@ impl WorldViewer {
         let window = WindowBuilder::new(
             WidgetBuilder::new()
                 .with_id(Self::WINDOW)
-                .with_name("WorldOutliner"),
+                .with_name(WindowsSettings::WORLD_VIEWER_TILE),
         )
         .with_title(WindowTitle::text("World Viewer"))
         .with_tab_label("World")

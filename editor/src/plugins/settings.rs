@@ -63,6 +63,7 @@ use crate::{
     settings::Settings,
 };
 use fyrox::core::{err, info};
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
 use std::sync::{Arc, mpsc::Sender};
 
 #[derive(Clone, PartialEq)]
@@ -79,6 +80,8 @@ pub struct SettingsWindow {
 }
 
 impl SettingsWindow {
+    const ID: &'static str = "EditorSettings";
+
     pub fn new(engine: &mut Engine) -> Self {
         let ok;
         let default;
@@ -128,7 +131,7 @@ impl SettingsWindow {
 
         let window = WindowBuilder::new(
             WidgetBuilder::new()
-                .with_name("EditorSettings")
+                .with_name(Self::ID)
                 .with_width(700.0)
                 .with_height(800.0),
         )
@@ -425,6 +428,16 @@ impl EditorPlugin for SettingsPlugin {
             editor.menu.file_menu.menu,
             MenuItemMessage::AddItemAt(self.open_settings, 12),
         );
+    }
+
+    fn on_before_layout_changed(
+        &mut self,
+        layout: &DockingManagerLayoutDescriptor,
+        editor: &mut Editor,
+    ) {
+        if layout.has_window(SettingsWindow::ID) {
+            self.on_open_settings_clicked(editor);
+        }
     }
 
     fn on_ui_message(&mut self, message: &mut UiMessage, editor: &mut Editor) {

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Editor, Message, WidgetMessage, WrapMode,
     asset::preview::cache::IconRequest,
@@ -376,11 +377,12 @@ impl InspectorPlugin {
         .add_column(Column::stretch())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("Inspector"))
-            .with_title(WindowTitle::text("Inspector"))
-            .with_tab_label("Inspector")
-            .with_content(content)
-            .build(ctx);
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::INSPECTOR_TILE))
+                .with_title(WindowTitle::text("Inspector"))
+                .with_tab_label("Inspector")
+                .with_content(content)
+                .build(ctx);
 
         let type_editors = vec![
             TypeEditorContainer::new(ResourceTypeEditor::<UserInterface>::new("ui")),
