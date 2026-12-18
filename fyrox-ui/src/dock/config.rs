@@ -28,25 +28,11 @@ use crate::{
 use fyrox_graph::SceneGraph;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, PartialEq, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Clone, Default, Visit, Serialize, Deserialize)]
 pub struct SplitTilesDescriptor {
     pub splitter: f32,
     pub orientation: Orientation,
     pub children: [Box<TileDescriptor>; 2],
-}
-
-// Rust trait solver is dumb, it overflows when Visit is derived. To bypass this, we need to
-// implement this manually.
-impl Visit for SplitTilesDescriptor {
-    fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
-        let mut region = visitor.enter_region(name)?;
-
-        self.splitter.visit("Splitter", &mut region)?;
-        self.orientation.visit("Orientation", &mut region)?;
-        self.children.visit("Children", &mut region)?;
-
-        Ok(())
-    }
 }
 
 #[derive(Debug, PartialEq, Clone, Default, Serialize, Deserialize, Visit)]
