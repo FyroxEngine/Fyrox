@@ -21,13 +21,16 @@
 use crate::{
     Editor,
     fyrox::{
-        core::{log::Log, make_relative_path, pool::Handle, reflect::prelude::*, some_or_return},
+        core::{
+            err, log::Log, make_relative_path, pool::Handle, reflect::prelude::*, some_or_return,
+        },
         engine::{ApplicationLoopController, Engine},
         gui::{
             BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
             VerticalAlignment,
             button::{Button, ButtonBuilder, ButtonMessage},
-            dock::DockingManagerMessage,
+            clipboard::ClipboardContainer,
+            dock::{DockingManagerMessage, config::DockingManagerLayoutDescriptor},
             formatted_text::WrapMode,
             grid::{Column, GridBuilder, Row},
             inspector::{
@@ -52,8 +55,6 @@ use crate::{
     menu::create_menu_item_shortcut,
     plugin::EditorPlugin,
 };
-use fyrox::core::err;
-use fyrox::gui::clipboard::ClipboardContainer;
 use std::{
     path::PathBuf,
     sync::{
@@ -232,6 +233,8 @@ pub struct LightPanel {
 }
 
 impl LightPanel {
+    pub const ID: &'static str = "LightPanel";
+
     pub fn new(
         engine: &mut Engine,
         property_editors: Arc<PropertyEditorDefinitionContainer>,
@@ -247,7 +250,7 @@ impl LightPanel {
         let ctx = &mut engine.user_interfaces.first_mut().build_ctx();
         let window = WindowBuilder::new(
             WidgetBuilder::new()
-                .with_name("LightPanel")
+                .with_name(Self::ID)
                 .with_width(300.0)
                 .with_height(400.0),
         )
@@ -509,6 +512,16 @@ impl EditorPlugin for LightPlugin {
         );
     }
 
+    fn on_before_layout_changed(
+        &mut self,
+        layout: &DockingManagerLayoutDescriptor,
+        editor: &mut Editor,
+    ) {
+        if layout.has_window(LightPanel::ID) {
+            self.on_open_light_panel_clicked(editor);
+        }
+    }
+
     fn is_in_preview_mode(&self, _editor: &Editor) -> bool {
         if let Some(light_panel) = self.window.as_ref() {
             return light_panel.is_in_preview_mode();
@@ -532,13 +545,13 @@ impl EditorPlugin for LightPlugin {
             self.on_open_light_panel_clicked(editor);
         }
 
-        let window = some_or_return!(self.window.take());
         if let Some(game_scene) = editor
             .scenes
             .current_scene_entry_mut()
             .controller
             .downcast_mut::<GameScene>()
         {
+            let window = some_or_return!(self.window.take());
             self.window = window.handle_ui_message(
                 message,
                 game_scene,
