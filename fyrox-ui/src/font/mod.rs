@@ -417,6 +417,23 @@ impl Hash for FontHeight {
 /// A resource that allows a font to be loaded.
 pub type FontResource = Resource<Font>;
 
+/// CJK fallback used by the built-in UI font. Keeping this as a fallback preserves
+/// the existing Latin font metrics while allowing text entered through IMEs to render.
+pub static BUILT_IN_CJK: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
+    BuiltInResource::new(
+        "Noto Sans SC",
+        embedded_data_source!("./noto_sans_sc/NotoSansSC[wght].ttf"),
+        |data| {
+            FontResource::new_ok(
+                uuid!("a7b53f05-4d8b-4b55-9d0f-ec16d37b1ee1"),
+                ResourceKind::External,
+                Font::from_memory(data.to_vec(), 1024, FontStyles::default(), Vec::default())
+                    .unwrap(),
+            )
+        },
+    )
+});
+
 /// Fyrox's default build-in font for rendering bold italic text when no other font is specified.
 pub static BOLD_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
     BuiltInResource::new(
@@ -430,7 +447,7 @@ pub static BOLD_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                     data.to_vec(),
                     Font::DEFAULT_PAGE_SIZE,
                     FontStyles::default(),
-                    Vec::default(),
+                    vec![Some(BUILT_IN_CJK.resource())],
                 )
                 .unwrap(),
             )
@@ -456,7 +473,7 @@ pub static BUILT_IN_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                     data.to_vec(),
                     Font::DEFAULT_PAGE_SIZE,
                     styles,
-                    Vec::default(),
+                    vec![Some(BUILT_IN_CJK.resource())],
                 )
                 .unwrap(),
             )
@@ -482,7 +499,7 @@ pub static BUILT_IN_BOLD: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                     data.to_vec(),
                     Font::DEFAULT_PAGE_SIZE,
                     styles,
-                    Vec::default(),
+                    vec![Some(BUILT_IN_CJK.resource())],
                 )
                 .unwrap(),
             )
@@ -508,7 +525,7 @@ pub static BUILT_IN_FONT: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                     data.to_vec(),
                     Font::DEFAULT_PAGE_SIZE,
                     styles,
-                    Vec::default(),
+                    vec![Some(BUILT_IN_CJK.resource())],
                 )
                 .unwrap(),
             )
