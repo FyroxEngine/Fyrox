@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::inspector::FieldAction::InspectableAction;
 use crate::inspector::{HEADER_MARGIN, InspectorEnvironmentContainer, LAYER_OFFSET};
 use crate::{
     BuildContext, Control, HorizontalAlignment, Thickness, UiNode, UserInterface,
@@ -209,6 +210,7 @@ fn create_item_views(items: &[Item], ctx: &mut BuildContext) -> Vec<Handle<UiNod
 
 fn create_items<'a, 'b, T, I>(
     iter: I,
+    object: &'a dyn Reflect,
     environment: Option<InspectorEnvironmentContainer>,
     definition_container: Arc<PropertyEditorDefinitionContainer>,
     property_info: &FieldRef<'a, 'b>,
@@ -253,6 +255,7 @@ where
                 definition
                     .property_editor
                     .create_instance(PropertyEditorBuildContext {
+                        root_object: object,
                         build_context: ctx,
                         property_info: &proxy_property_info,
                         environment: environment.clone(),
@@ -275,7 +278,7 @@ where
                 .on_column(1)
                 .with_image_size(12.0)
                 .with_width(18.0)
-                .with_image(resources::REMOVE.clone())
+                .with_image(resources::REMOVE.resource_opt().into())
                 .build_button(ctx);
 
             match editor_instance {
@@ -391,6 +394,7 @@ where
     pub fn build(
         self,
         ctx: &mut BuildContext,
+        object: &'a dyn Reflect,
         property_info: &FieldRef<'a, '_>,
         name_column_width: f32,
         hide_name_column: bool,
@@ -405,6 +409,7 @@ where
         let items = if let Some(collection) = self.collection {
             create_items(
                 collection,
+                object,
                 environment,
                 definition_container,
                 property_info,
@@ -501,7 +506,7 @@ where
             .on_column(1)
             .with_image_size(12.0)
             .with_size(18.0)
-            .with_image(resources::ADD.clone())
+            .with_image(resources::ADD.resource_opt().into())
             .build_button(ctx.build_context);
 
         let editor =
@@ -516,6 +521,7 @@ where
                 .with_immutable_collection(ctx.property_info.immutable_collection)
                 .build(
                     ctx.build_context,
+                    ctx.root_object,
                     ctx.property_info,
                     ctx.name_column_width,
                     ctx.hide_name_column,
@@ -547,6 +553,7 @@ where
         ctx: PropertyEditorMessageContext,
     ) -> Result<Option<UiMessage>, InspectorError> {
         let PropertyEditorMessageContext {
+            root_object,
             instance,
             ui,
             property_info,
@@ -575,6 +582,7 @@ where
             // Re-create items.
             let items = create_items(
                 value.iter(),
+                ctx.root_object,
                 environment,
                 definition_container,
                 property_info,
@@ -625,6 +633,7 @@ where
                         definition
                             .property_editor
                             .create_message(PropertyEditorMessageContext {
+                                root_object,
                                 property_info: &proxy_property_info,
                                 environment: environment.clone(),
                                 definition_container: definition_container.clone(),
@@ -661,21 +670,21 @@ where
                 ctx.message.data()
                 && let Some(definition) = ctx.definition_container.get::<T>()
             {
+                let item_action = definition.property_editor.translate_message(
+                    PropertyEditorTranslationContext {
+                        environment: ctx.environment.clone(),
+                        name: "",
+                        message,
+                        definition_container: ctx.definition_container.clone(),
+                    },
+                )?;
+
                 return Some(PropertyChanged {
                     name: ctx.name.to_string(),
-
                     action: FieldAction::CollectionAction(Box::new(
                         CollectionAction::ItemChanged {
                             index: *index,
-                            action: definition
-                                .property_editor
-                                .translate_message(PropertyEditorTranslationContext {
-                                    environment: ctx.environment.clone(),
-                                    name: "",
-                                    message,
-                                    definition_container: ctx.definition_container.clone(),
-                                })?
-                                .action,
+                            action: InspectableAction(Box::new(item_action)),
                         },
                     )),
                 });

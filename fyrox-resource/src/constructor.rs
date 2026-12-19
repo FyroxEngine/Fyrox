@@ -22,24 +22,21 @@
 //! yet serializable/deserializable. Type UUID is saved together with resource state and used later
 //! on deserialization to create a default instance of corresponding resource.
 
-use crate::{
-    ResourceData,
-    core::{SafeLock, parking_lot::Mutex, uuid::Uuid},
-};
+use crate::{ResourceData, core::uuid::Uuid};
 use fxhash::FxHashMap;
-use fyrox_core::reflect::Reflect;
+use fyrox_core::{parking_lot::RwLock, reflect::Reflect, rwlock::RwLockSafeLock};
 
 /// A simple type alias for boxed resource constructor.
 pub struct ResourceDataConstructor {
     /// Type name of the resource, produced by this constructor.
     pub type_name: String,
     /// Boxed callback, that is able to produce a resource in the default state.
-    pub callback: Box<dyn FnMut() -> Box<dyn ResourceData> + Send>,
+    pub callback: Box<dyn Fn() -> Box<dyn ResourceData> + Send + Sync>,
 }
 
 impl ResourceDataConstructor {
     /// Creates a new resource instance in the default state.
-    pub fn create_instance(&mut self) -> Box<dyn ResourceData> {
+    pub fn create_instance(&self) -> Box<dyn ResourceData> {
         (self.callback)()
     }
 }
@@ -48,7 +45,7 @@ impl ResourceDataConstructor {
 #[derive(Default)]
 pub struct ResourceConstructorContainer {
     /// Map of `Type UUID -> Constructor`
-    pub map: Mutex<FxHashMap<Uuid, ResourceDataConstructor>>,
+    pub map: RwLock<FxHashMap<Uuid, ResourceDataConstructor>>,
 }
 
 impl ResourceConstructorContainer {
@@ -63,7 +60,7 @@ impl ResourceConstructorContainer {
     where
         T: ResourceData + Default,
     {
-        let previous = self.map.safe_lock().insert(
+        let previous = self.map.safe_write().insert(
             <T as Reflect>::type_info().type_uuid,
             ResourceDataConstructor {
                 callback: Box::new(|| Box::<T>::default()),
@@ -76,26 +73,26 @@ impl ResourceConstructorContainer {
 
     /// Adds custom type constructor.
     pub fn add_custom(&self, type_uuid: Uuid, constructor: ResourceDataConstructor) {
-        self.map.safe_lock().insert(type_uuid, constructor);
+        self.map.safe_write().insert(type_uuid, constructor);
     }
 
     /// Unregisters type constructor.
     pub fn remove(&self, type_uuid: Uuid) {
-        self.map.safe_lock().remove(&type_uuid);
+        self.map.safe_write().remove(&type_uuid);
     }
 
     /// Makes an attempt to create a resource data using provided type UUID. It may fail if there is no
     /// resource data constructor for specified type UUID.
     pub fn try_create(&self, type_uuid: &Uuid) -> Option<Box<dyn ResourceData>> {
         self.map
-            .safe_lock()
-            .get_mut(type_uuid)
+            .safe_read()
+            .get(type_uuid)
             .map(|c| c.create_instance())
     }
 
     /// Returns total amount of constructors.
     pub fn len(&self) -> usize {
-        self.map.safe_lock().len()
+        self.map.safe_read().len()
     }
 
     /// Returns true if the container is empty.

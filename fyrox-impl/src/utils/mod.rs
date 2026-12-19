@@ -38,7 +38,7 @@ use crate::{
     },
     keyboard::{KeyCode, ModifiersState},
 };
-use fyrox_core::SafeLock;
+use fyrox_core::MutexSafeLock;
 use fyrox_core::parking_lot::{Mutex, MutexGuard};
 use fyrox_ui::message::CursorIcon;
 use half::f16;
@@ -529,13 +529,17 @@ pub fn translate_event(event: &WindowEvent) -> Option<OsEvent> {
                 .map(|s| s.to_string())
                 .unwrap_or_default(),
         }),
+        #[cfg(target_os = "windows")]
         WindowEvent::Ime(event) => Some(OsEvent::Ime(match event {
             Ime::Enabled => message::ImeEvent::Enabled,
             Ime::Preedit(text, cursor) => message::ImeEvent::Preedit(text.clone(), *cursor),
             Ime::Commit(text) => message::ImeEvent::Commit(text.clone()),
             Ime::Disabled => message::ImeEvent::Disabled,
         })),
+        #[cfg(target_os = "windows")]
         WindowEvent::Focused(focused) => Some(OsEvent::Focused(*focused)),
+        #[cfg(not(target_os = "windows"))]
+        WindowEvent::Ime(Ime::Commit(text)) => Some(OsEvent::TextInput(text.clone())),
         WindowEvent::CursorMoved { position, .. } => Some(OsEvent::CursorMoved {
             position: Vector2::new(position.x as f32, position.y as f32),
         }),

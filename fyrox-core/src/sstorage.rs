@@ -23,7 +23,7 @@
 
 #![warn(missing_docs)]
 
-use crate::{SafeLock, parking_lot::Mutex, visitor::prelude::*};
+use crate::{MutexSafeLock, parking_lot::Mutex, visitor::prelude::*};
 use fxhash::{FxHashMap, FxHasher};
 use serde::{Deserialize, Serialize};
 use std::{

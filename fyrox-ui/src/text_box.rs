@@ -29,7 +29,7 @@ use crate::{
     VerticalAlignment,
     brush::Brush,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix3, Point2, Vector2},
         color::Color,
         math::Rect,
@@ -685,7 +685,7 @@ impl TextBox {
         self.formatted_text
             .borrow_mut()
             .insert_char(c, position)
-            .measure_and_arrange();
+            .measure_and_arrange(&self.style);
         self.set_caret_position(
             self.char_index_to_position(position + 1)
                 .unwrap_or_default(),
@@ -713,10 +713,13 @@ impl TextBox {
             .unwrap_or_default();
         let mut text = self.formatted_text.borrow_mut();
         text.insert_str(&str, position);
-        text.measure(Some(InlineContext {
-            children: &self.children,
-            ui,
-        }));
+        text.measure(
+            Some(InlineContext {
+                children: &self.children,
+                ui,
+            }),
+            &self.style,
+        );
         drop(text);
         self.set_caret_position(
             self.char_index_to_position(position + str.chars().count())
@@ -752,7 +755,7 @@ impl TextBox {
     pub fn caret_local_position(&self) -> Vector2<f32> {
         self.formatted_text
             .borrow()
-            .position_to_local(*self.caret_position)
+            .position_to_local(*self.caret_position, &self.style)
     }
 
     // Lay out composition in a copy so Inspector listeners see only committed text.
@@ -772,7 +775,8 @@ impl TextBox {
         if let Some(selection) = selection {
             text.remove_range(selection);
         }
-        text.insert_str(preedit, start).measure_and_arrange();
+        text.insert_str(preedit, start)
+            .measure_and_arrange(&self.style);
         let caret = cursor.and_then(|(_, end)| {
             let offset = preedit.get(..end)?.chars().count();
             text.char_index_to_position(start + offset)
@@ -784,20 +788,18 @@ impl TextBox {
     pub fn ime_cursor_area(&self) -> Option<Rect<f32>> {
         let preview = self.ime_preview();
         let text = self.formatted_text.borrow();
-        let (position, height) = if let Some((preview, range, caret)) = preview.as_ref() {
+        let (text, caret) = if let Some((preview, range, caret)) = preview.as_ref() {
             let caret = caret.unwrap_or_else(|| {
                 preview
                     .char_index_to_position(range.start)
                     .unwrap_or_default()
             });
-            (preview.position_to_local(caret), **preview.font_size())
+            (preview, caret)
         } else {
-            (
-                text.position_to_local(*self.caret_position),
-                **text.font_size(),
-            )
+            (&*text, *self.caret_position)
         };
-        let position = self.point_to_view_pos(position);
+        let height = text.font_size().get_or_default(&self.style);
+        let position = self.point_to_view_pos(text.position_to_local(caret, &self.style));
         let mut area = Rect::new(position.x, position.y, 2.0, height.max(1.0))
             .transform(&self.visual_transform);
         let visible = (*self.screen_bounds().clip_by(self.clip_bounds()))?;
@@ -841,7 +843,9 @@ impl TextBox {
         let local_bounds = self.bounding_rect();
         let position = self
             .ime_preview()
-            .and_then(|(text, _, caret)| caret.map(|caret| text.position_to_local(caret)))
+            .and_then(|(text, _, caret)| {
+                caret.map(|caret| text.position_to_local(caret, &self.style))
+            })
             .unwrap_or_else(|| self.caret_local_position());
         let caret_view_position = self.point_to_view_pos(position);
         // Move view position to contain the caret + add some spacing.
@@ -902,7 +906,7 @@ impl TextBox {
 
             let mut text = self.formatted_text.borrow_mut();
             text.remove_at(position);
-            text.measure_and_arrange();
+            text.measure_and_arrange(&self.style);
             drop(text);
             self.invalidate_layout();
             self.on_text_changed(ui);
@@ -919,7 +923,9 @@ impl TextBox {
             return;
         }
         self.formatted_text.borrow_mut().remove_range(range);
-        self.formatted_text.borrow_mut().measure_and_arrange();
+        self.formatted_text
+            .borrow_mut()
+            .measure_and_arrange(&self.style);
         self.set_caret_position(selection.left());
         self.selection_range.set_value_and_mark_modified(None);
         self.invalidate_layout();
@@ -959,7 +965,7 @@ impl TextBox {
         Some(
             self.formatted_text
                 .borrow()
-                .local_to_position(point_to_check),
+                .local_to_position(point_to_check, &self.style),
         )
     }
 
@@ -1048,10 +1054,13 @@ impl Control for TextBox {
             .borrow_mut()
             .set_super_sampling_scale(self.visual_max_scaling())
             .set_constraint(available_size)
-            .measure(Some(InlineContext {
-                children: &self.children,
-                ui,
-            }));
+            .measure(
+                Some(InlineContext {
+                    children: &self.children,
+                    ui,
+                }),
+                &self.style,
+            );
         let children_size = self.widget.measure_override(ui, available_size);
         text_size.sup(&children_size)
     }
@@ -1063,6 +1072,7 @@ impl Control for TextBox {
                 children: &self.children,
                 ui,
             }),
+            &self.style,
         );
         self.widget.arrange_override(ui, final_size)
     }
@@ -1092,11 +1102,14 @@ impl Control for TextBox {
             if selection_range.begin.line == selection_range.end.line {
                 if let Some(line) = lines.get(selection_range.begin.line) {
                     // Begin line
-                    let offset = text
-                        .get_range_width(line.begin..(line.begin + selection_range.begin.offset));
+                    let offset = text.get_range_width(
+                        line.begin..(line.begin + selection_range.begin.offset),
+                        &self.style,
+                    );
                     let width = text.get_range_width(
                         (line.begin + selection_range.begin.offset)
                             ..(line.begin + selection_range.end.offset),
+                        &self.style,
                     );
                     let selection_bounds = Rect::new(
                         view_bounds.x() + line.x_offset + offset,
@@ -1113,9 +1126,11 @@ impl Control for TextBox {
                             // Begin line
                             let offset = text.get_range_width(
                                 line.begin..(line.begin + selection_range.begin.offset),
+                                &self.style,
                             );
                             let width = text.get_range_width(
                                 (line.begin + selection_range.begin.offset)..line.end,
+                                &self.style,
                             );
                             Rect::new(
                                 view_bounds.x() + line.x_offset + offset,
@@ -1127,6 +1142,7 @@ impl Control for TextBox {
                             // End line
                             let width = text.get_range_width(
                                 line.begin..(line.begin + selection_range.end.offset),
+                                &self.style,
                             );
                             Rect::new(
                                 view_bounds.x() + line.x_offset,
@@ -1159,7 +1175,13 @@ impl Control for TextBox {
         let local_position = self.point_to_view_pos(bounds.position);
         let committed = self.formatted_text.borrow();
         let text = preview.as_ref().map_or(&*committed, |(text, _, _)| text);
-        drawing_context.draw_text(self.clip_bounds(), local_position, &self.material, text);
+        drawing_context.draw_text(
+            self.clip_bounds(),
+            local_position,
+            &self.material,
+            text,
+            &self.style,
+        );
 
         if let Some((_, range, _)) = preview.as_ref() {
             for line in text.get_lines() {
@@ -1170,9 +1192,9 @@ impl Control for TextBox {
                         &Rect::new(
                             view_bounds.x()
                                 + line.x_offset
-                                + text.get_range_width(line.begin..start),
+                                + text.get_range_width(line.begin..start, &self.style),
                             view_bounds.y() + line.y_offset + line.height - 1.0,
-                            text.get_range_width(start..end),
+                            text.get_range_width(start..end, &self.style),
                             1.0,
                         ),
                         None,
@@ -1194,8 +1216,9 @@ impl Control for TextBox {
         if (*self.caret_visible || preview.is_some())
             && let Some(caret) = caret
         {
-            let caret_pos = self.point_to_view_pos(text.position_to_local(caret));
-            let caret_bounds = Rect::new(caret_pos.x, caret_pos.y, 2.0, **text.font_size());
+            let caret_pos = self.point_to_view_pos(text.position_to_local(caret, &self.style));
+            let height = text.font_size().get_or_default(&self.style);
+            let caret_bounds = Rect::new(caret_pos.x, caret_pos.y, 2.0, height);
             drawing_context.push_rect_filled(&caret_bounds, None);
             drawing_context.commit(
                 self.clip_bounds(),
@@ -1216,7 +1239,7 @@ impl Control for TextBox {
         let new_super_sampling_scale = self.visual_max_scaling();
         if new_super_sampling_scale != text.super_sampling_scale() {
             text.set_super_sampling_scale(new_super_sampling_scale)
-                .measure_and_arrange();
+                .measure_and_arrange(&self.style);
         }
     }
 
@@ -1483,8 +1506,7 @@ impl Control for TextBox {
                         self.selecting = false;
                         ui.release_mouse_capture();
                     }
-                    WidgetMessage::Style(style) => {
-                        self.formatted_text.borrow_mut().set_style(style);
+                    WidgetMessage::Style(_) => {
                         self.invalidate_layout();
                     }
                     _ => {}
@@ -1522,7 +1544,9 @@ impl Control for TextBox {
                                 text.set_text(new_text);
                                 drop(text);
                                 self.invalidate_layout();
-                                self.formatted_text.borrow_mut().measure_and_arrange();
+                                self.formatted_text
+                                    .borrow_mut()
+                                    .measure_and_arrange(&self.style);
                                 self.on_text_changed(ui);
                             }
                         }
@@ -2036,6 +2060,33 @@ mod test {
             0
         );
         assert_eq!(ui[handle].text(), "Original");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn ime_preedit_and_cursor_area_follow_widget_style() {
+        use crate::StyleResource;
+        use fyrox_resource::untyped::ResourceKind;
+        use uuid::Uuid;
+
+        let (mut ui, handle) = focused_box("Original", TextCommitMode::Immediate);
+        ime(&mut ui, ImeEvent::Enabled);
+        ime(&mut ui, ImeEvent::Preedit("nihao".into(), Some((5, 5))));
+        let original_width = ui[handle].ime_preview().unwrap().0.get_lines()[0].width;
+        let font_size = 26.0;
+        let style = StyleResource::new_ok(
+            Uuid::new_v4(),
+            ResourceKind::Embedded,
+            Style::dark_style().with(Style::FONT_SIZE, font_size),
+        );
+        ui.send(handle, WidgetMessage::Style(style));
+        ui.poll_all_messages();
+        ui.update(ui.screen_size(), 0.0, &Default::default());
+
+        let (preview, _, _) = ui[handle].ime_preview().unwrap();
+        assert!(preview.get_lines()[0].width > original_width);
+        let area = ui.ime_cursor_area().unwrap();
+        assert!((area.h() - font_size).abs() < 0.01);
     }
 
     #[test]

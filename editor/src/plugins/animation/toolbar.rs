@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use crate::{
-    command::{Command, CommandGroup},
+    command::CommandGroup,
     fyrox::{
         asset::manager::ResourceManager,
         core::{futures::executor::block_on, log::Log, pool::ErasedHandle, pool::Handle},
@@ -51,6 +51,12 @@ use crate::{
         },
         resource::model::AnimationSource,
     },
+    game_scene::{
+        Selection,
+        commands::ChangeSelectionCommand,
+        selector::NodeSelectorWindow,
+        selector::{AllowedType, HierarchyNode, NodeSelectorMessage, NodeSelectorWindowBuilder},
+    },
     load_image,
     message::MessageSender,
     plugins::animation::{
@@ -62,14 +68,9 @@ use crate::{
         },
         selection::AnimationSelection,
     },
-    scene::{
-        Selection,
-        commands::ChangeSelectionCommand,
-        selector::NodeSelectorWindow,
-        selector::{AllowedType, HierarchyNode, NodeSelectorMessage, NodeSelectorWindowBuilder},
-    },
 };
 use fyrox::core::color::Color;
+use fyrox::core::err;
 use fyrox::gui::utils::ImageButtonBuilder;
 use std::any::TypeId;
 
@@ -435,7 +436,7 @@ impl Toolbar {
                             .with_child({
                                 add_animation = ImageButtonBuilder::default()
                                     .with_image_color(Color::GREEN)
-                                    .with_image(load_image!("../../../resources/add.png"))
+                                    .with_image(load_image!("../../../resources/add.png").into())
                                     .with_tooltip(add_animation_tooltip)
                                     .build_button(ctx);
                                 add_animation
@@ -443,7 +444,7 @@ impl Toolbar {
                             .with_child({
                                 import = ImageButtonBuilder::default()
                                     .with_image_color(Color::PALE_TURQUOISE)
-                                    .with_image(load_image!("../../../resources/import.png"))
+                                    .with_image(load_image!("../../../resources/import.png").into())
                                     .with_tooltip(import_tooltip)
                                     .build_button(ctx);
                                 import
@@ -465,7 +466,9 @@ impl Toolbar {
                             .with_child({
                                 reimport = ImageButtonBuilder::default()
                                     .with_image_color(Color::DEEP_SKY_BLUE)
-                                    .with_image(load_image!("../../../resources/reimport.png"))
+                                    .with_image(
+                                        load_image!("../../../resources/reimport.png").into(),
+                                    )
                                     .with_tooltip(reimport_tooltip)
                                     .build_button(ctx);
                                 reimport
@@ -473,7 +476,7 @@ impl Toolbar {
                             .with_child({
                                 rename_current_animation = ImageButtonBuilder::default()
                                     .with_image_color(Color::ORANGE)
-                                    .with_image(load_image!("../../../resources/rename.png"))
+                                    .with_image(load_image!("../../../resources/rename.png").into())
                                     .with_tooltip(rename_animation_tooltip)
                                     .build_button(ctx);
                                 rename_current_animation
@@ -481,7 +484,7 @@ impl Toolbar {
                             .with_child({
                                 remove_current_animation = ImageButtonBuilder::default()
                                     .with_image_color(Color::ORANGE_RED)
-                                    .with_image(load_image!("../../../resources/cross.png"))
+                                    .with_image(load_image!("../../../resources/cross.png").into())
                                     .with_tooltip("Remove Selected Animation")
                                     .build_button(ctx);
                                 remove_current_animation
@@ -489,21 +492,23 @@ impl Toolbar {
                             .with_child({
                                 clone_current_animation = ImageButtonBuilder::default()
                                     .with_image_color(Color::LIGHT_GOLDEN_ROD_YELLOW)
-                                    .with_image(load_image!("../../../resources/copy.png"))
+                                    .with_image(load_image!("../../../resources/copy.png").into())
                                     .with_tooltip("Clone Selected Animation")
                                     .build_button(ctx);
                                 clone_current_animation
                             })
                             .with_child({
                                 root_motion = ImageButtonBuilder::default()
-                                    .with_image(load_image!("../../../resources/root_motion.png"))
+                                    .with_image(
+                                        load_image!("../../../resources/root_motion.png").into(),
+                                    )
                                     .with_tooltip("Root Motion Settings")
                                     .build_button(ctx);
                                 root_motion
                             })
                             .with_child({
                                 looping = ImageButtonBuilder::default()
-                                    .with_image(load_image!("../../../resources/loop.png"))
+                                    .with_image(load_image!("../../../resources/loop.png").into())
                                     .with_tooltip(
                                         "Animation looping. Looped animation will play infinitely.",
                                     )
@@ -513,7 +518,9 @@ impl Toolbar {
                             .with_child({
                                 show_background_curves = ImageButtonBuilder::default()
                                     .with_is_toggled(true)
-                                    .with_image(load_image!("../../../resources/all_curves.png"))
+                                    .with_image(
+                                        load_image!("../../../resources/all_curves.png").into(),
+                                    )
                                     .with_tooltip("Show Background Curves.")
                                     .build_toggle(ctx);
                                 show_background_curves
@@ -556,7 +563,7 @@ impl Toolbar {
                             .with_margin(Thickness::uniform(1.0))
                             .with_child({
                                 preview = ImageButtonBuilder::default()
-                                    .with_image(load_image!("../../../resources/eye.png"))
+                                    .with_image(load_image!("../../../resources/eye.png").into())
                                     .with_tooltip("Preview")
                                     .build_toggle(ctx);
                                 preview
@@ -564,7 +571,9 @@ impl Toolbar {
                             .with_child({
                                 play_pause = ImageButtonBuilder::default()
                                     .with_image_color(Color::GREEN)
-                                    .with_image(load_image!("../../../resources/play_pause.png"))
+                                    .with_image(
+                                        load_image!("../../../resources/play_pause.png").into(),
+                                    )
                                     .with_tooltip("Play/Pause")
                                     .build_button(ctx);
                                 play_pause
@@ -572,7 +581,7 @@ impl Toolbar {
                             .with_child({
                                 stop = ImageButtonBuilder::default()
                                     .with_image_color(Color::ORANGE_RED)
-                                    .with_image(load_image!("../../../resources/stop.png"))
+                                    .with_image(load_image!("../../../resources/stop.png").into())
                                     .with_tooltip("Stop Playback")
                                     .build_button(ctx);
                                 stop
@@ -590,7 +599,9 @@ impl Toolbar {
                                         })
                                         .with_background(ctx.style.property(Style::BRUSH_BRIGHT)),
                                 )
-                                .with_opt_texture(load_image!("../../../resources/speed.png"))
+                                .with_opt_texture(
+                                    load_image!("../../../resources/speed.png").into(),
+                                )
                                 .build(ctx),
                             )
                             .with_child({
@@ -621,7 +632,7 @@ impl Toolbar {
                                         })
                                         .with_background(ctx.style.property(Style::BRUSH_BRIGHT)),
                                 )
-                                .with_opt_texture(load_image!("../../../resources/time.png"))
+                                .with_opt_texture(load_image!("../../../resources/time.png").into())
                                 .build(ctx),
                             )
                             .with_child({
@@ -769,21 +780,19 @@ impl Toolbar {
                 ui.send(self.root_motion_dropdown_area.popup, PopupMessage::Open);
             } else if message.destination() == self.remove_current_animation {
                 if animations.try_get(selection.animation).is_ok() {
-                    let group = vec![
-                        Command::new(ChangeSelectionCommand::new(Selection::new(
+                    let group = CommandGroup::new()
+                        .with(ChangeSelectionCommand::new(Selection::new(
                             AnimationSelection {
                                 animation_player: animation_player_handle,
                                 animation: Default::default(),
                                 entities: vec![],
                             },
-                        ))),
-                        Command::new(RemoveAnimationCommand::new(
+                        )))
+                        .with(RemoveAnimationCommand::new(
                             animation_player_handle,
                             selection.animation,
-                        )),
-                    ];
-
-                    sender.do_command(CommandGroup::from(group));
+                        ));
+                    sender.do_command(group);
                 }
             } else if message.destination() == self.rename_current_animation {
                 self.rename_animation_input_box = InputBoxBuilder::new(
@@ -1003,18 +1012,10 @@ impl Toolbar {
 
                     match self.import_mode {
                         ImportMode::Import => {
-                            let group = CommandGroup::from(
-                                animations
-                                    .into_iter()
-                                    .map(|a| {
-                                        Command::new(AddAnimationCommand::new(
-                                            animation_player_handle,
-                                            a,
-                                        ))
-                                    })
-                                    .collect::<Vec<_>>(),
-                            );
-
+                            let group = animations
+                                .into_iter()
+                                .map(|a| AddAnimationCommand::new(animation_player_handle, a))
+                                .collect::<CommandGroup>();
                             sender.do_command(group);
                         }
                         ImportMode::Reimport => {
@@ -1036,11 +1037,11 @@ impl Toolbar {
                         }
                     }
                 }
-                Err(err) => Log::err(format!(
+                Err(err) => err!(
                     "Failed to load {} animation file! Reason: {:?}",
                     path.display(),
                     err
-                )),
+                ),
             }
         }
     }

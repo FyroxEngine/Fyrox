@@ -20,11 +20,12 @@
 
 use crate::command::{CommandContext, CommandTrait};
 use crate::fyrox::{
-    core::{algebra::Vector2, log::Log, pool::Handle, reflect::Reflect},
+    core::{algebra::Vector2, pool::Handle, reflect::Reflect},
     graph::NodeWrapper,
     gui::{UiNode, UserInterface},
 };
 use crate::ui_scene::commands::UiSceneContext;
+use fyrox::core::err;
 
 #[derive(Debug)]
 pub struct MoveWidgetCommand {
@@ -109,11 +110,12 @@ impl CommandTrait for RevertWidgetPropertyCommand {
                 &self.path,
                 old_value.take().unwrap(),
                 &mut |result| {
-                    if result.is_err() {
-                        Log::err(format!(
-                            "Failed to revert property {}. Reason: no such property!",
-                            self.path
-                        ))
+                    if let Err(e) = result {
+                        err!(
+                            "Failed to revert property {}. Reason: no such property ({})!",
+                            self.path,
+                            e
+                        )
                     }
                 },
             );

@@ -24,7 +24,7 @@ use crate::{
     fyrox::{
         asset::manager::ResourceManager,
         core::{
-            SafeLock, futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
+            futures::executor::block_on, log::Log, ok_or_return, pool::Handle,
             pool::HandlesVecExtension, reflect::prelude::*, visitor::prelude::*,
         },
         engine::Engine,
@@ -55,6 +55,9 @@ use crate::{
     message::MessageSender,
     utils,
 };
+use fyrox::core::err;
+use fyrox::core::rwlock::RwLockSafeLock;
+use fyrox::gui::menu;
 use std::{
     fs::File,
     io::Write,
@@ -276,14 +279,16 @@ impl AssetItemContextMenu {
                         WidgetBuilder::new().with_children(
                             vec![
                                 open,
-                                duplicate,
-                                copy_path,
-                                copy_file_name,
-                                delete,
-                                show_in_explorer,
-                                dependencies,
                                 rename,
                                 reload,
+                                duplicate,
+                                menu::make_menu_splitter(ctx).to_variant(),
+                                copy_path,
+                                copy_file_name,
+                                show_in_explorer,
+                                dependencies,
+                                menu::make_menu_splitter(ctx).to_variant(),
+                                delete,
                             ]
                             .to_base(),
                         ),
@@ -321,7 +326,6 @@ impl AssetItemContextMenu {
         self.placement_target = placement_target;
         let item = ok_or_return!(ui.try_get_of_type::<AssetItem>(self.placement_target));
         let is_built_in = resource_manager
-            .state()
             .built_in_resources
             .get(&item.path)
             .is_some();
@@ -393,16 +397,14 @@ impl AssetItemContextMenu {
                     {
                         let built_in = engine
                             .resource_manager
-                            .state()
                             .built_in_resources
                             .get(&path)
-                            .cloned();
+                            .map(|b| (*b).clone());
                         if let Some(built_in) = built_in {
                             let registry_path = engine
                                 .resource_manager
-                                .state()
                                 .resource_registry
-                                .safe_lock()
+                                .safe_read()
                                 .path()
                                 .parent()
                                 .map(|p| p.to_path_buf())
@@ -427,14 +429,14 @@ impl AssetItemContextMenu {
                                         Log::verify(result);
                                         sender.send(Message::ShowInAssetBrowser(final_copy_path));
                                     }
-                                    Err(err) => Log::err(format!(
+                                    Err(err) => err!(
                                         "Failed to create a file for resource at path {final_copy_path:?}. \
                                                 Reason: {err}",
-                                    )),
+                                    ),
                                 }
                             } else if let Some(data) = built_in.resource.lock().state.data_mut() {
-                                let loaders = engine.resource_manager.state().loaders.clone();
-                                let loaders = loaders.lock();
+                                let loaders = engine.resource_manager.loaders.clone();
+                                let loaders = loaders.safe_read();
 
                                 if let Some(loader) = loaders.loader_for_data_type(
                                     data.inner_ref().type_info_ref().type_uuid,
@@ -514,7 +516,7 @@ impl AssetItemContextMenu {
                     && let Ok(resource) =
                         block_on(engine.resource_manager.request_untyped(&item.path))
                 {
-                    engine.resource_manager.state().reload_resource(resource);
+                    engine.resource_manager.reload_resource(resource);
                 }
             }
         } else if let Some(MessageBoxMessage::Close(result)) =

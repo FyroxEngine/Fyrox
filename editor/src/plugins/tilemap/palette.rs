@@ -28,7 +28,7 @@ use crate::{
     command::{Command, CommandGroup},
     fyrox::{
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix3, Point2, Vector2},
             color::Color,
             math::Rect,
@@ -162,7 +162,7 @@ fn calc_slice_coord(position: f32, step: f32) -> usize {
     (p.floor() as i32).clamp(0, 2) as usize
 }
 
-/// Displays a scrollable grid of till cells, with options to allow the tiles
+/// Displays a scrollable grid of tile cells, with options to allow the tiles
 /// to be selected, dragged, and edits in various ways.
 #[derive(Clone, Visit, Reflect)]
 #[reflect(
@@ -412,7 +412,7 @@ fn send_copy_tile_set_pages(
         }
     }
     if !commands.is_empty() {
-        sender.do_command(CommandGroup::from(commands).with_custom_name("Edit Tile Set Pages"));
+        sender.do_command(CommandGroup::from_vec(commands).with_custom_name("Edit Tile Set Pages"));
     }
 }
 
@@ -446,7 +446,7 @@ fn send_update_tile_set_icons(
         )));
     }
     if !commands.is_empty() {
-        sender.do_command(CommandGroup::from(commands).with_custom_name("Edit Tile Set Pages"));
+        sender.do_command(CommandGroup::from_vec(commands).with_custom_name("Edit Tile Set Pages"));
     }
 }
 
@@ -674,7 +674,9 @@ impl PaletteWidget {
     }
     fn sync_to_state(&mut self, ui: &mut UserInterface) {
         let state = self.state.lock();
-        let drawing_mode = if self.editable {
+        // If this is not an editable palette, or this is a page select palette, then override
+        // the user's chosen drawing mode and allow the user to pick instead.
+        let drawing_mode = if self.editable && self.kind == TilePaletteStage::Tiles {
             state.drawing_mode
         } else {
             DrawingMode::Pick
@@ -718,7 +720,7 @@ impl PaletteWidget {
         if self.editable {
             self.overlay.clear();
             self.highlight.clear();
-            match state.drawing_mode {
+            match drawing_mode {
                 DrawingMode::Draw | DrawingMode::FloodFill => {
                     if let Some(tile_set) = state.tile_set.as_ref() {
                         self.overlay
@@ -795,7 +797,8 @@ impl PaletteWidget {
             "".into()
         };
         self.position_text.set_text(text);
-        self.position_text.measure_and_arrange();
+        let style = self.style.clone();
+        self.position_text.measure_and_arrange(&style);
     }
 
     fn tile_point_to_grid_pos(&self, pos: Vector2<f32>) -> Vector2<i32> {
@@ -894,7 +897,9 @@ impl PaletteWidget {
         }
     }
     fn send_tile_set_update(&mut self) {
-        assert_eq!(self.kind, TilePaletteStage::Tiles);
+        if self.kind != TilePaletteStage::Tiles {
+            return;
+        }
         if let TileBook::TileSet(resource) = &self.content {
             self.sender.do_command(SetTileSetTilesCommand {
                 tile_set: resource.clone(),
@@ -937,7 +942,7 @@ impl PaletteWidget {
         );
     }
     fn drawing_mode(&self) -> DrawingMode {
-        if self.editable {
+        if self.editable && self.kind == TilePaletteStage::Tiles {
             self.current_tool
         } else {
             DrawingMode::Pick
@@ -1145,6 +1150,7 @@ impl PaletteWidget {
         let Some(page) = self.page else {
             return;
         };
+        // We cannot drag an atlas tile, because the tiles are baked into the texture.
         if self.kind == TilePaletteStage::Tiles && self.content.is_atlas_page(page) {
             return;
         }
@@ -1228,6 +1234,10 @@ impl PaletteWidget {
         let Some(page) = self.page else {
             return;
         };
+        // We cannot drag an atlas tile, because the tiles are baked into the texture.
+        if self.content.is_atlas_page(page) {
+            return;
+        }
         let tiles = state.selection_positions().iter().copied();
         match self.content.clone() {
             TileBook::Empty => (),
@@ -1879,6 +1889,7 @@ impl Control for PaletteWidget {
             Vector2::new(2.0, 2.0),
             &self.material,
             &self.position_text,
+            &self.style,
         );
     }
 
@@ -1962,6 +1973,7 @@ impl Control for PaletteWidget {
                         }
                     }
                 }
+                self.invalidate_visual();
             }
         } else if let Some(WidgetMessage::KeyDown(key)) = message.data()
             && *key == KeyCode::Delete

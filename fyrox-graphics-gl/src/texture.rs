@@ -294,9 +294,11 @@ impl GlTexture {
             let mut binding = result.make_temp_binding();
             #[cfg(not(target_arch = "wasm32"))]
             if server.gl.supports_debug() && server.named_objects.get() {
-                server
-                    .gl
-                    .object_label(glow::TEXTURE, texture.0.get(), Some(desc.name));
+                server.gl.object_label(
+                    glow::TEXTURE,
+                    texture.0.get(),
+                    Some(&format!("[Texture] {}", desc.name)),
+                );
             }
             binding.set_base_level(desc.base_level);
             binding.set_max_level(desc.max_level);

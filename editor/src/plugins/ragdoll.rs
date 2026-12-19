@@ -20,7 +20,7 @@
 
 use crate::{
     Editor,
-    command::{Command, CommandGroup},
+    command::CommandGroup,
     fyrox::{
         core::{
             algebra::{UnitQuaternion, Vector3},
@@ -58,16 +58,18 @@ use crate::{
             transform::TransformBuilder,
         },
     },
-    menu::create_menu_item,
-    message::MessageSender,
-    plugin::EditorPlugin,
-    scene::{
+    game_scene::{
         GameScene, Selection,
         commands::{ChangeSelectionCommand, graph::AddModelCommand},
     },
+    menu::create_menu_item,
+    message::MessageSender,
+    plugin::EditorPlugin,
     world::selection::GraphSelection,
 };
+use fyrox::core::err;
 use fyrox::gui::button::Button;
+use fyrox::gui::clipboard::ClipboardContainer;
 use fyrox::gui::menu::MenuItem;
 use fyrox::gui::window::Window;
 use fyrox::scene::joint::Joint;
@@ -998,15 +1000,14 @@ impl RagdollPreset {
         let ragdoll = ragdoll.to_base();
         let sub_graph = graph.take_reserve_sub_graph(ragdoll);
 
-        let group = vec![
-            Command::new(AddModelCommand::new(sub_graph)),
+        let group = CommandGroup::new()
+            .with(AddModelCommand::new(sub_graph))
             // We also want to select newly instantiated model.
-            Command::new(ChangeSelectionCommand::new(Selection::new(
+            .with(ChangeSelectionCommand::new(Selection::new(
                 GraphSelection::single_or_empty(ragdoll),
-            ))),
-        ];
+            )));
 
-        sender.do_command(CommandGroup::from(group).with_custom_name("Generate Ragdoll"));
+        sender.do_command(group.with_custom_name("Generate Ragdoll"));
     }
 }
 
@@ -1017,7 +1018,6 @@ pub struct RagdollWizard {
     ok: Handle<Button>,
     cancel: Handle<Button>,
     autofill: Handle<Button>,
-    clipboard: Option<Box<dyn Reflect>>,
 }
 
 impl RagdollWizard {
@@ -1051,6 +1051,7 @@ impl RagdollWizard {
                                 WidgetBuilder::new().with_margin(Thickness::uniform(1.0)),
                             )
                             .with_context(InspectorContext::from_object(InspectorContextArgs {
+                                root_object: &preset,
                                 object: &preset,
                                 ctx,
                                 definition_container: property_editors,
@@ -1129,7 +1130,6 @@ impl RagdollWizard {
             ok,
             cancel,
             autofill,
-            clipboard: None,
         }
     }
 
@@ -1151,13 +1151,14 @@ impl RagdollWizard {
         graph: &mut Graph,
         game_scene: &GameScene,
         sender: &MessageSender,
+        clipboard: &mut ClipboardContainer,
     ) {
         Inspector::handle_context_menu_message(
             self.inspector,
             message,
             ui,
             &mut self.preset,
-            &mut self.clipboard,
+            clipboard,
         );
 
         if let Some(InspectorMessage::PropertyChanged(args)) = message.data_from(self.inspector) {
@@ -1215,13 +1216,14 @@ impl RagdollWizard {
                 if let Err(sync_errors) = ctx.sync(
                     &self.preset,
                     ui,
+                    &self.preset,
                     0,
                     true,
                     Default::default(),
                     Default::default(),
                 ) {
                     for error in sync_errors {
-                        Log::err(format!("Failed to sync property. Reason: {error:?}"))
+                        err!("Failed to sync property. Reason: {error:?}")
                     }
                 }
             }
@@ -1272,6 +1274,13 @@ impl EditorPlugin for RagdollPlugin {
         let current_scene = editor.scenes.current_scene_entry_mut();
         let game_scene = some_or_return!(current_scene.controller.downcast_mut::<GameScene>());
         let graph = &mut editor.engine.scenes[game_scene.scene].graph;
-        wizard.handle_ui_message(message, ui, graph, game_scene, &editor.message_sender);
+        wizard.handle_ui_message(
+            message,
+            ui,
+            graph,
+            game_scene,
+            &editor.message_sender,
+            &mut editor.clipboard,
+        );
     }
 }

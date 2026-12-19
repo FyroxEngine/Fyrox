@@ -23,6 +23,7 @@
 //! Graph utilities and common algorithms.
 
 pub mod constructor;
+pub mod dependency;
 
 pub mod prelude {
     pub use crate::SceneGraph;
@@ -30,7 +31,7 @@ pub mod prelude {
 
 use fxhash::{FxHashMap, FxHashSet};
 use fyrox_core::{
-    NameProvider,
+    NameProvider, err,
     log::{Log, MessageKind},
     ok_or_return,
     pool::{Handle, ObjectOrVariant, PoolError},
@@ -217,8 +218,6 @@ where
             return;
         }
 
-        let mut mapped = false;
-
         if let Some(handle) = entity.downcast_mut::<Handle<N>>() {
             if handle.is_some() && !self.try_map(handle) {
                 Log::warn(format!(
@@ -226,10 +225,6 @@ where
                     *handle, node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -249,21 +244,12 @@ where
                     node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
         if let Some(inheritable) = entity.as_inheritable_variable_mut() {
             // In case of inheritable variable we must take inner value and do not mark variables as modified.
             self.remap_handles_any(inheritable.inner_value_mut(), node_name, ignored_types);
-
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -275,10 +261,6 @@ where
                     self.remap_handles_any(item, node_name, ignored_types);
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -288,10 +270,6 @@ where
                     self.remap_handles_any(item, node_name, ignored_types);
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -320,13 +298,15 @@ where
             return;
         }
 
-        let mut mapped = false;
-
         if let Some(inheritable) = entity.as_inheritable_variable_mut() {
             // In case of inheritable variable we must take inner value and do not mark variables as modified.
-            if !inheritable.is_modified() {
+            let is_modified = inheritable.is_modified();
+            let inner = inheritable.inner_value_mut();
+            // Leave manually edited handles intact.
+            let is_modified_handle = inner.as_handle().is_some() && is_modified;
+            if !is_modified_handle {
                 self.remap_inheritable_handles_internal(
-                    inheritable.inner_value_mut(),
+                    inner,
                     node_name,
                     // Raise mapping flag, any handle in inner value will be mapped. The flag is propagated
                     // to unlimited depth.
@@ -334,10 +314,6 @@ where
                     ignored_types,
                 );
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -348,10 +324,6 @@ where
                     *handle, node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -372,10 +344,6 @@ where
                     node_name
                 ));
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -394,10 +362,6 @@ where
                     );
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -414,10 +378,6 @@ where
                     );
                 }
             }
-            mapped = true;
-        }
-
-        if mapped {
             return;
         }
 
@@ -558,9 +518,7 @@ pub trait NodeWrapper: Reflect + NameProvider + Clone {
                             parent_value = parent_inheritable.inner_value_ref().try_clone_box();
                         }
                     }
-                    Err(e) => Log::err(format!(
-                        "Failed to resolve parent path {path}. Reason: {e:?}"
-                    )),
+                    Err(e) => err!("Failed to resolve parent path {path}. Reason: {e:?}"),
                 });
 
             // Check whether the child's field is inheritable and modified.
@@ -572,12 +530,10 @@ pub trait NodeWrapper: Reflect + NameProvider + Clone {
                         if let Some(child_inheritable) = child_field.as_inheritable_variable_mut() {
                             need_revert = child_inheritable.is_modified();
                         } else {
-                            Log::err(format!("Property {path} is not inheritable!"))
+                            err!("Property {path} is not inheritable!")
                         }
                     }
-                    Err(e) => Log::err(format!(
-                        "Failed to resolve child path {path}. Reason: {e:?}"
-                    )),
+                    Err(e) => err!("Failed to resolve child path {path}. Reason: {e:?}"),
                 });
 
             // Try to apply it to the child.
@@ -586,20 +542,29 @@ pub trait NodeWrapper: Reflect + NameProvider + Clone {
 
                 let mut parent_value = Some(parent_value);
 
-                self.inner_mut().set_field_by_path(
-                    path,
-                    parent_value.take().unwrap(),
-                    &mut |result| match result {
-                        Ok(old_value) => {
-                            previous_value = Some(old_value);
-
-                            was_set = true;
+                self.inner_mut()
+                    .resolve_path_mut(path, &mut |result| match result {
+                        Ok(field) => {
+                            if let Some(parent_inheritable) = field.as_inheritable_variable_mut() {
+                                match parent_inheritable
+                                    .inner_value_mut()
+                                    .set(parent_value.take().unwrap())
+                                {
+                                    Ok(old_value) => {
+                                        previous_value = Some(old_value);
+                                        was_set = true;
+                                    }
+                                    Err(_) => {
+                                        err!("Failed to revert property {path}. Invalid type!")
+                                    }
+                                }
+                            }
                         }
-                        Err(_) => Log::err(format!(
-                            "Failed to revert property {path}. Reason: no such property!"
-                        )),
-                    },
-                );
+                        Err(e) => err!(
+                            "Failed to revert property {path}. Reason: no such property ({})!",
+                            e
+                        ),
+                    });
 
                 if was_set {
                     // Reset modified flag.
@@ -636,6 +601,7 @@ pub trait PrefabData: TypedResourceData + 'static {
     type Graph: SceneGraph;
 
     fn graph(&self) -> &Self::Graph;
+    fn graph_mut(&mut self) -> &mut Self::Graph;
     fn mapping(&self) -> NodeMapping;
 }
 
@@ -740,6 +706,29 @@ pub trait SceneGraph: 'static {
         &mut self,
         handle: Handle<U>,
     ) -> Result<&mut U, PoolError>;
+
+    /// Iterates over all nodes in the graph (in linear order) and yields references to nodes of the
+    /// given type.
+    fn all_of_type<'a, U>(&'a self) -> impl Iterator<Item = &'a U>
+    where
+        U: ObjectOrVariant<Self::NodeWrapper> + Reflect + 'a,
+    {
+        self.linear_iter()
+            .filter_map(|n| n.self_or_field_ref::<U>())
+    }
+
+    /// Iterates over all nodes in the graph (in linear order) and yields references to nodes of the
+    /// given type.
+    fn all_of_type_mut<'a, U>(&mut self) -> impl Iterator<Item = &'a mut U>
+    where
+        U: ObjectOrVariant<Self::NodeWrapper> + Reflect + 'a,
+    {
+        // SAFETY: This is safe, because only one real mutable reference is used in this method.
+        // This won't be needed once new borrow checker is available.
+        let this = unsafe { &mut *(self as *mut Self) };
+        this.linear_iter_mut()
+            .filter_map(move |n| n.self_or_field_mut::<U>())
+    }
 
     /// Borrows a node by its handle.
     fn node(&self, handle: Handle<Self::NodeWrapper>) -> &Self::NodeWrapper {
@@ -2065,6 +2054,10 @@ mod test {
         type Graph = TestGraph;
 
         fn graph(&self) -> &Self::Graph {
+            self
+        }
+
+        fn graph_mut(&mut self) -> &mut Self::Graph {
             self
         }
 

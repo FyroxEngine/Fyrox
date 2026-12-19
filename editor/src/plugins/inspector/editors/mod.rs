@@ -105,9 +105,9 @@ use crate::{
                 Projection,
             },
             collider::{
-                BallShape, BitMask, CapsuleShape, Collider, ColliderShape, ConeShape,
-                ConvexPolyhedronShape, CuboidShape, CylinderShape, GeometrySource,
-                HeightfieldShape, InteractionGroups, SegmentShape, TriangleShape, TrimeshShape,
+                BallShape, CapsuleShape, Collider, ColliderShape, ConeShape, ConvexPolyhedronShape,
+                CuboidShape, CylinderShape, GeometrySource, HeightfieldShape, InteractionGroups,
+                SegmentShape, TriangleShape, TrimeshShape,
             },
             decal::Decal,
             dim2,
@@ -171,7 +171,6 @@ use crate::{
             script::ScriptPropertyEditorDefinition,
             shader::field::ShaderSourceCodeEditorDefinition,
             spritesheet::SpriteSheetFramesContainerEditorDefinition,
-            surface::SurfaceDataPropertyEditorDefinition,
             texture::TexturePropertyEditorDefinition,
             triangle_buffer::TriangleBufferPropertyEditorDefinition,
             vertex_buffer::VertexBufferPropertyEditorDefinition,
@@ -187,16 +186,18 @@ use crate::{
         debugging::DebuggingSettings,
         general::{EditorStyle, GeneralSettings, ScriptEditor},
         graphics::GraphicsSettings,
-        keys::{KeyBindings, TerrainKeyBindings},
+        keys::KeyBindings,
         model::ModelSettings,
         move_mode::MoveInteractionModeSettings,
-        navmesh::NavmeshSettings,
         rotate_mode::RotateInteractionModeSettings,
         selection::SelectionSettings,
     },
 };
+use fyrox::core::dyntype::DynTypeContainer;
+use fyrox::gui::inspector::editors::refcell::RefCellPropertyEditorDefinition;
 use fyrox::gui::message::{ButtonState, KeyboardModifiers};
 use fyrox::gui::{MouseState, RenderMode, RestrictionEntry};
+use fyrox::scene::bitmask::BitMask;
 use fyrox::scene::graph::physics::character::{
     CharacterAutostep, CharacterLength, KinematicCharacterController,
 };
@@ -210,7 +211,6 @@ pub mod resource;
 pub mod script;
 pub mod shader;
 pub mod spritesheet;
-pub mod surface;
 pub mod texture;
 mod triangle_buffer;
 mod vertex_buffer;
@@ -538,9 +538,6 @@ pub fn make_property_editors_container(
     container.register_inheritable_inspectable::<dim2::joint::JointMotorParams>();
     container.insert(SpriteSheetFramesContainerEditorDefinition);
 
-    container.insert(SurfaceDataPropertyEditorDefinition {
-        sender: sender.clone(),
-    });
     container.insert(InheritablePropertyEditorDefinition::<Option<SurfaceResource>>::new());
     container.register_inheritable_vec_collection::<Option<SurfaceResource>>();
     container.insert(InheritablePropertyEditorDefinition::<SurfaceResource>::new());
@@ -664,6 +661,8 @@ pub fn make_property_editors_container(
     container.insert(EnumPropertyEditorDefinition::<TextureKind>::new());
 
     container.insert(DynTypePropertyEditorDefinition {});
+    container.insert(VecCollectionPropertyEditorDefinition::<DynTypeContainer>::new());
+    container.insert(RefCellPropertyEditorDefinition::<Vec<DynTypeContainer>>::new());
 
     container.insert(InspectablePropertyEditorDefinition::<GeneralSettings>::new());
     container.insert(InspectablePropertyEditorDefinition::<GraphicsSettings>::new());
@@ -682,9 +681,7 @@ pub fn make_property_editors_container(
         RotateInteractionModeSettings,
     >::new());
     container.insert(InspectablePropertyEditorDefinition::<ModelSettings>::new());
-    container.insert(InspectablePropertyEditorDefinition::<NavmeshSettings>::new());
     container.insert(InspectablePropertyEditorDefinition::<KeyBindings>::new());
-    container.insert(InspectablePropertyEditorDefinition::<TerrainKeyBindings>::new());
     container.insert(InspectablePropertyEditorDefinition::<BuildSettings>::new());
     container.insert(InspectablePropertyEditorDefinition::<BloomSettings>::new());
     container.insert(VecCollectionPropertyEditorDefinition::<EnvironmentVariable>::new());

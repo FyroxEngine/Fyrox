@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::scene::selector::{AllowedType, NodeSelectorWindow, SelectedHandle};
+use crate::game_scene::selector::{AllowedType, NodeSelectorWindow, SelectedHandle};
 use crate::{
     Message, UiMessage, UiNode, UserInterface, VerticalAlignment,
     fyrox::{
         core::{
-            SafeLock, color::Color, pool::ErasedHandle, pool::Handle, reflect::prelude::*,
+            MutexSafeLock, color::Color, pool::ErasedHandle, pool::Handle, reflect::prelude::*,
             visitor::prelude::*,
         },
         graph::SceneGraph,
@@ -49,9 +49,9 @@ use crate::{
             window::{WindowBuilder, WindowMessage, WindowTitle},
         },
     },
+    game_scene::selector::{HierarchyNode, NodeSelectorMessage, NodeSelectorWindowBuilder},
     load_image_internal,
     message::MessageSender,
-    scene::selector::{HierarchyNode, NodeSelectorMessage, NodeSelectorWindowBuilder},
     world::item::SceneItem,
 };
 use fyrox::core::PhantomDataSendSync;
@@ -332,7 +332,7 @@ fn make_icon(data: &[u8], color: Color, ctx: &mut BuildContext) -> Handle<Image>
             .with_margin(Thickness::uniform(3.0))
             .with_background(Brush::Solid(color).into()),
     )
-    .with_opt_texture(load_image_internal(data))
+    .with_opt_texture(load_image_internal(data).into())
     .build(ctx)
 }
 

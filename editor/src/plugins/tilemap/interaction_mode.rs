@@ -30,7 +30,7 @@ use fyrox::gui::button::Button;
 use fyrox::scene::tilemap::{TileMapEffectRef, TileMapEffectRefContainer};
 use fyrox::{
     asset::untyped::UntypedResource,
-    core::SafeLock,
+    core::MutexSafeLock,
     core::reflect::prelude::*,
     fxhash::FxHashMap,
     scene::tilemap::{
@@ -665,7 +665,7 @@ impl InteractionMode for TileMapInteractionMode {
                     if !commands.is_empty() {
                         commands.push(Command::new(command));
                         self.sender.do_command(
-                            CommandGroup::from(commands).with_custom_name("Draw Tiles"),
+                            CommandGroup::from_vec(commands).with_custom_name("Draw Tiles"),
                         );
                     } else {
                         self.sender.do_command(command);
@@ -789,7 +789,7 @@ impl InteractionMode for TileMapInteractionMode {
         _editor_selection: &Selection,
         controller: &mut dyn SceneController,
         engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) {
         let Some(game_scene) = controller.downcast_mut::<GameScene>() else {
             return;
@@ -826,6 +826,11 @@ impl InteractionMode for TileMapInteractionMode {
         }
     }
 
+    fn activation_hotkey(&self, _settings: &Settings) -> Option<HotKey> {
+        // TODO.
+        None
+    }
+
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {
         make_interaction_mode_button(
             ctx,
@@ -844,7 +849,7 @@ impl InteractionMode for TileMapInteractionMode {
         hotkey: &HotKey,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) -> bool {
         if let HotKey::Some { code, .. } = hotkey {
             match *code {
@@ -884,7 +889,7 @@ impl InteractionMode for TileMapInteractionMode {
         hotkey: &HotKey,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) -> bool {
         if let HotKey::Some { code, .. } = hotkey {
             match *code {

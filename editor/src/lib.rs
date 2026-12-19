@@ -30,22 +30,19 @@
 #![allow(mismatched_lifetime_syntaxes)]
 
 pub mod asset;
-pub mod audio;
-pub mod camera;
 pub mod command;
 pub mod configurator;
-pub mod export;
+pub mod game_scene;
 pub mod highlight;
 pub mod interaction;
-pub mod light;
+pub mod loading_window;
 pub mod menu;
-pub mod mesh;
 pub mod message;
 pub mod overlay;
-pub mod particle;
 pub mod plugin;
 pub mod plugins;
 pub mod preview;
+pub mod save_dialog;
 pub mod scene;
 pub mod scene_viewer;
 pub mod settings;
@@ -57,50 +54,50 @@ pub mod world;
 
 pub use fyrox;
 
-use crate::world::create::EntityCreator;
+use crate::settings::windows::WindowsSettings;
+use crate::world::SelectionSyncMode;
 use crate::{
     asset::{AssetBrowser, item::AssetItem},
-    audio::{AudioPanel, preview::AudioPreviewPanel},
-    camera::panel::CameraPreviewControlPanel,
     command::{Command, CommandTrait, panel::CommandStackViewer},
     configurator::Configurator,
-    export::ExportWindow,
     fyrox::{
-        asset::{io::FsResourceIo, manager::ResourceManager, untyped::ResourceKind},
-        core::info,
+        asset::{
+            Resource, collect_used_resources, event::ResourceEvent, io::FsResourceIo,
+            manager::ResourceManager, untyped::ResourceKind,
+        },
         core::{
-            SafeLock,
+            MutexSafeLock,
             algebra::{Matrix3, Vector2},
             color::Color,
+            dyntype::DynTypeConstructorContainer,
+            err, info,
             log::{Log, MessageKind},
             make_relative_path,
             parking_lot::Mutex,
             pool::Handle,
-            reflect::prelude::*,
+            some_or_continue, some_or_return,
             task::TaskPool,
             uuid::Uuid,
+            warn,
             watcher::FileSystemWatcher,
         },
         dpi::{PhysicalPosition, PhysicalSize},
-        engine::GraphicsContext,
         engine::{
-            ApplicationLoopController, Engine, EngineInitParams, GraphicsContextParams,
-            SerializationContext,
+            ApplicationLoopController, Engine, EngineInitParams, GraphicsContext,
+            GraphicsContextParams, SerializationContext,
         },
         event::{Event, WindowEvent},
-        event_loop::ActiveEventLoop,
-        event_loop::EventLoop,
+        event_loop::{ActiveEventLoop, EventLoop},
         fxhash::{FxHashMap, FxHashSet},
+        graph::dependency::ResourceDependencyGraph,
         gui::{
-            BuildContext, Thickness, UiNode, UserInterface, VerticalAlignment,
+            BuildContext, UiNode, UserInterface, VerticalAlignment,
             border::BorderBuilder,
             brush::Brush,
             button::ButtonBuilder,
+            clipboard::ClipboardContainer,
             constructor::new_widget_constructor_container,
-            dock::{
-                DockingManager, DockingManagerBuilder, DockingManagerMessage, TileBuilder,
-                TileContent, config::DockingManagerLayoutDescriptor,
-            },
+            dock::{DockingManager, DockingManagerBuilder, DockingManagerMessage},
             dropdown_list::DropdownListBuilder,
             file_browser::{
                 FileSelector, FileSelectorBuilder, FileSelectorMode, FileType, PathFilter,
@@ -116,78 +113,78 @@ use crate::{
                 MessageBoxResult,
             },
             screen::ScreenBuilder,
-            stack_panel::StackPanelBuilder,
             style::{Style, resource::StyleResource},
-            text::{Text, TextBuilder, TextMessage},
+            text::TextBuilder,
             widget::{WidgetBuilder, WidgetMessage},
-            window::{Window, WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
+            window::{WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
         },
         material::{
             Material, MaterialResource,
             shader::{ShaderResource, ShaderResourceExtension},
         },
         plugin::{DynamicPlugin, Plugin, PluginContainer, dylib::DyLibDynamicPlugin},
-        resource::texture::{
-            CompressionOptions, TextureImportOptions, TextureMinificationFilter, TextureResource,
-            TextureResourceExtension,
+        resource::{
+            model::Model,
+            texture::{
+                CompressionOptions, TextureImportOptions, TextureMinificationFilter,
+                TextureResource, TextureResourceExtension,
+            },
         },
         scene::{Scene, SceneLoader, graph::GraphUpdateSwitches, mesh::Mesh},
         utils::{translate_cursor_icon, translate_event},
         window::WindowAttributes,
     },
-    highlight::HighlightRenderPass,
-    interaction::{
-        move_mode::MoveInteractionMode,
-        navmesh::{EditNavmeshMode, NavmeshPanel},
-        rotate_mode::RotateInteractionMode,
-        scale_mode::ScaleInteractionMode,
-        select_mode::SelectInteractionMode,
-        terrain::TerrainInteractionMode,
+    game_scene::{
+        GameScene, Selection, commands::GameSceneContext, dialog::NodeRemovalDialog,
+        settings::SceneSettingsWindow,
     },
-    light::LightPanel,
+    highlight::HighlightRenderPass,
     menu::{Menu, MenuContext, Panels},
-    mesh::{MeshControlPanel, SurfaceDataViewer},
     message::MessageSender,
     overlay::OverlayRenderPass,
-    particle::ParticleSystemPreviewControlPanel,
     plugin::{EditorPlugin, EditorPluginsContainer},
     plugins::{
         absm::{AbsmEditor, AbsmEditorPlugin},
         animation::AnimationEditorPlugin,
+        audio::AudioPlugin,
+        camera::CameraPlugin,
         collider::ColliderPlugin,
         curve_editor::CurveEditorPlugin,
+        doc::DocPlugin,
+        export::ExportPlugin,
         inspector::editors::make_property_editors_container,
+        light::LightPlugin,
         material::MaterialPlugin,
+        mesh::MeshPlugin,
+        navmesh::NavmeshPlugin,
+        particle_system::ParticleSystemPlugin,
         probe::ReflectionProbePlugin,
         ragdoll::RagdollPlugin,
         settings::SettingsPlugin,
         stats::EditorStatisticsPlugin,
+        terrain::TerrainPlugin,
         tilemap::TileMapEditorPlugin,
-    },
-    scene::{
-        GameScene, Selection,
-        commands::{ChangeSelectionCommand, GameSceneContext, PasteCommand},
-        container::{EditorSceneEntry, SceneContainer},
-        dialog::NodeRemovalDialog,
-        settings::SceneSettingsWindow,
     },
     scene_viewer::SceneViewer,
     settings::{Settings, general::EditorStyle},
     stats::{StatisticsWindow, StatisticsWindowAction},
     ui_scene::{
-        UiScene, bbcode::BBCodePanel, commands::graph::PasteWidgetCommand, menu::WidgetContextMenu,
+        UiScene, bbcode::BBCodePanel, menu::WidgetContextMenu,
         utils::UiSceneWorldViewerDataProvider,
     },
-    utils::doc::DocWindow,
+    world::create::EntityCreator,
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
-use fyrox::core::uuid::uuid;
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox_build_tools::{CommandDescriptor, build::BuildWindow};
+use loading_window::SceneLoadingWindow;
 pub use message::Message;
-use plugins::inspector::InspectorPlugin;
-use std::cell::Cell;
+use plugins::{export::ExportWindow, inspector::InspectorPlugin};
+use save_dialog::SaveSceneConfirmationDialog;
+use scene::SceneContainer;
+use scene::entry::EditorSceneEntry;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
     io::{BufRead, BufReader, Cursor, Read},
     path::{Path, PathBuf},
@@ -294,7 +291,7 @@ pub fn make_color_material(color: Color) -> MaterialResource {
     MaterialResource::new_embedded(material)
 }
 
-pub fn set_mesh_diffuse_color(mesh: &mut Mesh, color: Color) {
+pub fn set_mesh_diffuse_color(mesh: &Mesh, color: Color) {
     for surface in mesh.surfaces() {
         surface
             .material()
@@ -368,162 +365,7 @@ pub struct StartupData {
     pub named_objects: bool,
 }
 
-#[derive(Debug)]
-pub enum SaveSceneConfirmationDialogAction {
-    /// Do nothing.
-    None,
-    /// Opens `Load Scene` dialog.
-    OpenLoadSceneDialog,
-    /// Load specified scene.
-    LoadScene(PathBuf),
-    /// Immediately creates new scene.
-    MakeNewScene,
-    /// Closes the specified scene.
-    CloseScene(Uuid),
-}
-
-pub struct SaveSceneConfirmationDialog {
-    save_message_box: Handle<MessageBox>,
-    action: SaveSceneConfirmationDialogAction,
-    id: Uuid,
-}
-
-impl SaveSceneConfirmationDialog {
-    pub const DIALOG_ID: Uuid = uuid!("9828ff5f-c2e2-4e72-9b17-0d5192155a77");
-
-    pub fn new(ctx: &mut BuildContext) -> Self {
-        let save_message_box = MessageBoxBuilder::new(
-            WindowBuilder::new(
-                WidgetBuilder::new()
-                    .with_id(Self::DIALOG_ID)
-                    .with_width(300.0)
-                    .with_height(100.0),
-            )
-            .can_close(false)
-            .can_minimize(false)
-            .open(false)
-            .with_title(WindowTitle::text("Unsaved changes")),
-        )
-        .with_buttons(MessageBoxButtons::YesNoCancel)
-        .build(ctx);
-
-        Self {
-            save_message_box,
-            action: SaveSceneConfirmationDialogAction::None,
-            id: Default::default(),
-        }
-    }
-
-    pub fn open(
-        &mut self,
-        ui: &UserInterface,
-        id: Uuid,
-        scenes: &SceneContainer,
-        action: SaveSceneConfirmationDialogAction,
-    ) {
-        self.id = id;
-        self.action = action;
-
-        if let Some(entry) = scenes.entry_by_scene_id(self.id) {
-            ui.send(
-                self.save_message_box,
-                MessageBoxMessage::Open {
-                    title: None,
-                    text: Some(format!(
-                        "There are unsaved changes in the {} scene. \
-                Do you wish to save them before continue?",
-                        entry.name(),
-                    )),
-                },
-            );
-        }
-    }
-
-    pub fn handle_ui_message(
-        &mut self,
-        message: &UiMessage,
-        sender: &MessageSender,
-        scenes: &SceneContainer,
-    ) {
-        if let Some(MessageBoxMessage::Close(result)) = message.data_from(self.save_message_box) {
-            match result {
-                MessageBoxResult::No => match self.action {
-                    SaveSceneConfirmationDialogAction::None => {}
-                    SaveSceneConfirmationDialogAction::OpenLoadSceneDialog => {
-                        sender.send(Message::OpenLoadSceneDialog)
-                    }
-                    SaveSceneConfirmationDialogAction::MakeNewScene => {
-                        sender.send(Message::NewScene)
-                    }
-                    SaveSceneConfirmationDialogAction::CloseScene(scene) => {
-                        sender.send(Message::CloseScene(scene))
-                    }
-                    SaveSceneConfirmationDialogAction::LoadScene(ref path) => {
-                        sender.send(Message::LoadScene(path.clone()))
-                    }
-                },
-                MessageBoxResult::Yes => {
-                    if let Some(entry) = scenes.entry_by_scene_id(self.id) {
-                        if let Some(path) = entry.path.clone() {
-                            // If the scene was already saved into some file - save it
-                            // immediately and perform the requested action.
-                            sender.send(Message::SaveScene { id: self.id, path });
-
-                            match self.action {
-                                SaveSceneConfirmationDialogAction::None => {}
-                                SaveSceneConfirmationDialogAction::OpenLoadSceneDialog => {
-                                    sender.send(Message::OpenLoadSceneDialog)
-                                }
-                                SaveSceneConfirmationDialogAction::MakeNewScene => {
-                                    sender.send(Message::NewScene)
-                                }
-                                SaveSceneConfirmationDialogAction::CloseScene(scene) => {
-                                    sender.send(Message::CloseScene(scene))
-                                }
-                                SaveSceneConfirmationDialogAction::LoadScene(ref path) => {
-                                    sender.send(Message::LoadScene(path.clone()))
-                                }
-                            }
-
-                            self.action = SaveSceneConfirmationDialogAction::None;
-                        } else {
-                            // Otherwise, open save scene dialog and do the action after the
-                            // scene was saved.
-                            sender.send(Message::OpenSaveSceneDialog {
-                                default_file_info: entry.default_file_info(),
-                            })
-                        }
-                    }
-                }
-                _ => (),
-            }
-        }
-    }
-
-    fn handle_message(&mut self, message: &Message, sender: &MessageSender) {
-        if let Message::SaveScene { id: scene, .. } = message
-            && *scene == self.id
-        {
-            self.id = Default::default();
-
-            match std::mem::replace(&mut self.action, SaveSceneConfirmationDialogAction::None) {
-                SaveSceneConfirmationDialogAction::None => {}
-                SaveSceneConfirmationDialogAction::OpenLoadSceneDialog => {
-                    sender.send(Message::OpenLoadSceneDialog);
-                }
-                SaveSceneConfirmationDialogAction::MakeNewScene => sender.send(Message::NewScene),
-                SaveSceneConfirmationDialogAction::CloseScene(scene) => {
-                    sender.send(Message::CloseScene(scene));
-                }
-                SaveSceneConfirmationDialogAction::LoadScene(path) => {
-                    sender.send(Message::LoadScene(path))
-                }
-            }
-        }
-    }
-}
-
-pub struct UpdateLoopState(u32);
+pub struct UpdateLoopState(pub u32);
 
 impl Default for UpdateLoopState {
     fn default() -> Self {
@@ -533,88 +375,20 @@ impl Default for UpdateLoopState {
 }
 
 impl UpdateLoopState {
-    fn request_update_in_next_frame(&mut self) {
+    pub fn request_update_in_next_frame(&mut self) {
         self.0 = self.0.max(3);
     }
 
-    fn request_update_in_current_frame(&mut self) {
+    pub fn request_update_in_current_frame(&mut self) {
         self.0 = self.0.max(1);
     }
 
-    fn decrease_counter(&mut self) {
+    pub fn decrease_counter(&mut self) {
         self.0 = self.0.saturating_sub(1);
     }
 
-    fn is_suspended(&self) -> bool {
+    pub fn is_suspended(&self) -> bool {
         self.0 == 0
-    }
-}
-
-pub struct SceneLoadingWindow {
-    window: Handle<Window>,
-    scene_list_text: Handle<Text>,
-}
-
-impl SceneLoadingWindow {
-    pub fn new(ctx: &mut BuildContext) -> Self {
-        let scene_list_text = TextBuilder::new(WidgetBuilder::new()).build(ctx);
-        let window = WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(100.0))
-            .with_title(WindowTitle::text("Please wait..."))
-            .can_close(false)
-            .can_minimize(false)
-            .open(false)
-            .can_maximize(false)
-            .with_remove_on_close(true)
-            .with_content(
-                StackPanelBuilder::new(
-                    WidgetBuilder::new()
-                        .with_margin(Thickness::uniform(2.0))
-                        .with_child(
-                            TextBuilder::new(
-                                WidgetBuilder::new().with_margin(Thickness::uniform(2.0)),
-                            )
-                            .with_wrap(WrapMode::Word)
-                            .with_text(
-                                "Please wait until the following scene(s) are \
-                                fully loaded.",
-                            )
-                            .build(ctx),
-                        )
-                        .with_child(scene_list_text),
-                )
-                .build(ctx),
-            )
-            .build(ctx);
-
-        ctx.inner().send(
-            window,
-            WindowMessage::Open {
-                alignment: WindowAlignment::Center,
-                modal: true,
-                focus_content: true,
-            },
-        );
-
-        Self {
-            window,
-            scene_list_text,
-        }
-    }
-
-    pub fn update(self, set: &FxHashSet<PathBuf>, ui: &UserInterface) -> Option<Self> {
-        if set.is_empty() {
-            ui.send(self.window, WindowMessage::Close);
-            return None;
-        }
-
-        let list = set.iter().fold(String::new(), |mut str, path| {
-            str.push_str(&path.to_string_lossy());
-            str.push('\n');
-            str
-        });
-        ui.send(self.scene_list_text, TextMessage::Text(list));
-
-        Some(self)
     }
 }
 
@@ -628,25 +402,17 @@ pub struct Editor {
     pub scene_viewer: SceneViewer,
     pub asset_browser: AssetBrowser,
     pub exit_message_box: Handle<MessageBox>,
-    pub save_scene_dialog: SaveSceneConfirmationDialog,
-    pub light_panel: LightPanel,
+    pub save_scene_dialog: Option<SaveSceneConfirmationDialog>,
     pub menu: Menu,
     pub configurator: Configurator,
     pub log: LogPanel,
     pub command_stack_viewer: CommandStackViewer,
     pub validation_message_box: Handle<MessageBox>,
-    pub navmesh_panel: NavmeshPanel,
     pub settings: Settings,
-    pub audio_panel: AudioPanel,
     pub mode: Mode,
     pub build_window: Option<BuildWindow>,
     pub scene_settings: SceneSettingsWindow,
     pub bbcode_panel: BBCodePanel,
-    pub particle_system_control_panel: ParticleSystemPreviewControlPanel,
-    pub camera_control_panel: CameraPreviewControlPanel,
-    pub mesh_control_panel: MeshControlPanel,
-    pub audio_preview_panel: AudioPreviewPanel,
-    pub doc_window: DocWindow,
     pub docking_manager: Handle<DockingManager>,
     pub node_removal_dialog: NodeRemovalDialog,
     pub engine: Engine,
@@ -659,9 +425,7 @@ pub struct Editor {
     pub widget_context_menu: Rc<RefCell<WidgetContextMenu>>,
     pub overlay_pass: Option<Rc<RefCell<OverlayRenderPass>>>,
     pub highlighter: Option<Rc<RefCell<HighlightRenderPass>>>,
-    pub export_window: Option<ExportWindow>,
     pub statistics_window: Option<StatisticsWindow>,
-    pub surface_data_viewer: Option<SurfaceDataViewer>,
     pub processed_ui_messages: usize,
     pub styles: FxHashMap<EditorStyle, StyleResource>,
     pub running_game_process: Option<(std::process::Child, Arc<AtomicBool>)>,
@@ -670,10 +434,12 @@ pub struct Editor {
     pub user_project_version: String,
     pub loading_scenes: Arc<Mutex<FxHashSet<PathBuf>>>,
     pub scene_loading_window: Option<SceneLoadingWindow>,
-    pub default_layout: DockingManagerLayoutDescriptor,
     pub startup_data: Option<StartupData>,
+    pub resource_event_receiver: Receiver<ResourceEvent>,
     /// Allows you to register your property editors for custom types.
     pub property_editors: Arc<PropertyEditorDefinitionContainer>,
+    pub clipboard: ClipboardContainer,
+    pub need_apply_layout: bool,
 }
 
 fn make_dark_style() -> StyleResource {
@@ -745,9 +511,37 @@ impl Editor {
         .into_iter()
         .collect::<FxHashMap<_, _>>();
 
+        let dyn_type_constructors = Arc::new(DynTypeConstructorContainer::default());
+
+        // Register default plugins.
+        let mut plugins = EditorPluginsContainer::new()
+            .with(ColliderPlugin::default())
+            .with(TileMapEditorPlugin::default())
+            .with(MaterialPlugin::default())
+            .with(RagdollPlugin::default())
+            .with(SettingsPlugin::default())
+            .with(AnimationEditorPlugin::default())
+            .with(AbsmEditorPlugin::default())
+            .with(EditorStatisticsPlugin::default())
+            .with(CurveEditorPlugin::default())
+            .with(ReflectionProbePlugin::default())
+            .with(LightPlugin::default())
+            .with(ExportPlugin::default())
+            .with(ParticleSystemPlugin::default())
+            .with(CameraPlugin::default())
+            .with(MeshPlugin::default())
+            .with(DocPlugin::default())
+            .with(NavmeshPlugin::default())
+            .with(AudioPlugin::default())
+            .with(TerrainPlugin::default());
+
+        for plugin in plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
+            plugin.on_register(&dyn_type_constructors);
+        }
+
         let mut settings = settings;
 
-        match Settings::load() {
+        match Settings::load(dyn_type_constructors.clone()) {
             Ok(s) => {
                 settings = s;
 
@@ -756,6 +550,10 @@ impl Editor {
             Err(e) => Log::warn(format!(
                 "Failed to load settings, fallback to default. Reason: {e:?}"
             )),
+        }
+
+        for plugin in plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
+            plugin.on_settings_loaded(&mut settings);
         }
 
         let inner_size = PhysicalSize::new(
@@ -794,9 +592,15 @@ impl Editor {
             serialization_context,
             task_pool,
             widget_constructors: Arc::new(new_widget_constructor_container()),
-            dyn_type_constructors: Arc::new(Default::default()),
+            dyn_type_constructors,
         })
         .unwrap();
+
+        let (resource_event_sender, resource_event_receiver) = mpsc::channel();
+        engine
+            .resource_manager
+            .event_broadcaster
+            .add(resource_event_sender);
 
         let (message_sender, message_receiver) = mpsc::channel();
         let message_sender = MessageSender(message_sender);
@@ -819,18 +623,12 @@ impl Editor {
         let scene_viewer = SceneViewer::new(&mut engine, message_sender.clone(), &mut settings);
         let asset_browser = AssetBrowser::new(&mut engine);
         let menu = Menu::new(&mut engine, message_sender.clone(), &settings);
-        let light_panel = LightPanel::new(&mut engine, property_editors.clone());
-        let audio_panel = AudioPanel::new(
-            &mut engine,
-            message_sender.clone(),
-            asset_browser.preview_sender.clone(),
-        );
+
         let ctx = &mut engine.user_interfaces.first_mut().build_ctx();
         ScreenBuilder::new(
             WidgetBuilder::new().with_child(BorderBuilder::new(WidgetBuilder::new()).build(ctx)),
         )
         .build(ctx);
-        let navmesh_panel = NavmeshPanel::new(scene_viewer.frame(), ctx, message_sender.clone());
         let scene_node_context_menu = Rc::new(RefCell::new(SceneNodeContextMenu::new(ctx)));
         let widget_context_menu = Rc::new(RefCell::new(WidgetContextMenu::new(ctx)));
         let world_outliner = WorldViewer::new(ctx, message_sender.clone(), &settings);
@@ -838,17 +636,11 @@ impl Editor {
         let log = LogPanel::new(
             ctx,
             log_message_receiver,
-            load_image!("../resources/clear.png"),
+            load_image!("../resources/clear.png").into(),
             true,
         );
         let inspector_plugin = InspectorPlugin::new(ctx);
         let bbcode_panel = BBCodePanel::new(inspector_plugin.head, ctx);
-        let particle_system_control_panel =
-            ParticleSystemPreviewControlPanel::new(inspector_plugin.head, ctx);
-        let camera_control_panel = CameraPreviewControlPanel::new(scene_viewer.frame(), ctx);
-        let mesh_control_panel = MeshControlPanel::new(inspector_plugin.head, ctx);
-        let audio_preview_panel = AudioPreviewPanel::new(inspector_plugin.head, ctx);
-        let doc_window = DocWindow::new(ctx);
         let node_removal_dialog = NodeRemovalDialog::new(ctx);
         let scene_settings = SceneSettingsWindow::new(ctx, property_editors.clone());
 
@@ -859,124 +651,8 @@ impl Editor {
                 .with_height(inner_size.height)
                 .with_child(menu.menu)
                 .with_child({
-                    docking_manager =
-                        DockingManagerBuilder::new(WidgetBuilder::new().on_row(1).with_child({
-                            TileBuilder::new(WidgetBuilder::new())
-                                .with_content(TileContent::VerticalTiles {
-                                    splitter: 0.75,
-                                    tiles: [
-                                        TileBuilder::new(WidgetBuilder::new())
-                                            .with_content(TileContent::HorizontalTiles {
-                                                splitter: 0.25,
-                                                tiles: [
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(TileContent::Window(
-                                                            world_outliner.window,
-                                                        ))
-                                                        .build(ctx),
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.66,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            scene_viewer.window(),
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            inspector_plugin.window,
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                ],
-                                            })
-                                            .build(ctx),
-                                        TileBuilder::new(WidgetBuilder::new())
-                                            .with_content(TileContent::HorizontalTiles {
-                                                splitter: 0.66,
-                                                tiles: [
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.80,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            asset_browser.window,
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            command_stack_viewer
-                                                                                .window,
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                    TileBuilder::new(WidgetBuilder::new())
-                                                        .with_content(
-                                                            TileContent::HorizontalTiles {
-                                                                splitter: 0.5,
-                                                                tiles: [
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            log.window,
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                    TileBuilder::new(
-                                                                        WidgetBuilder::new(),
-                                                                    )
-                                                                    .with_content(
-                                                                        TileContent::Window(
-                                                                            audio_panel.window,
-                                                                        ),
-                                                                    )
-                                                                    .build(ctx),
-                                                                ],
-                                                            },
-                                                        )
-                                                        .build(ctx),
-                                                ],
-                                            })
-                                            .build(ctx),
-                                    ],
-                                })
-                                .build(ctx)
-                        }))
-                        .with_floating_windows(vec![
-                            camera_control_panel.window,
-                            navmesh_panel.window,
-                            doc_window.window,
-                            light_panel.window,
-                            scene_settings.window,
-                        ])
+                    docking_manager = DockingManagerBuilder::new(WidgetBuilder::new().on_row(1))
+                        .with_floating_windows(vec![scene_settings.window])
                         .build(ctx);
                     docking_manager
                 }),
@@ -984,16 +660,6 @@ impl Editor {
         .add_row(Row::strict(25.0))
         .add_row(Row::stretch())
         .add_column(Column::stretch())
-        .build(ctx);
-
-        let exit_message_box = MessageBoxBuilder::new(
-            WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(100.0))
-                .can_close(false)
-                .can_minimize(false)
-                .open(false)
-                .with_title(WindowTitle::text("Unsaved changes")),
-        )
-        .with_buttons(MessageBoxButtons::YesNoCancel)
         .build(ctx);
 
         let validation_message_box = MessageBoxBuilder::new(
@@ -1007,27 +673,17 @@ impl Editor {
         .build(ctx);
         let entity_creator = EntityCreator::new(ctx);
 
-        let save_scene_dialog = SaveSceneConfirmationDialog::new(ctx);
-
         let ui = engine.user_interfaces.first_mut();
         ui.update(
             Vector2::new(inner_size.width, inner_size.height),
             1.0 / 60.0,
             &Default::default(),
         );
-        let default_layout = ui[docking_manager].layout(ui);
-        if let Some(layout) = settings.windows.layout.as_ref() {
-            ui.send(
-                docking_manager,
-                DockingManagerMessage::Layout(layout.clone()),
-            );
-        }
 
-        let scenes = SceneContainer::new(&mut engine, &mut settings, message_sender.clone());
+        let scenes = SceneContainer::new(&mut engine, &settings, message_sender.clone());
         let editor = Self {
             docking_manager,
             engine,
-            navmesh_panel,
             scene_viewer,
             scenes,
             message_sender,
@@ -1036,15 +692,13 @@ impl Editor {
             root_grid,
             menu,
             asset_browser,
-            exit_message_box,
+            exit_message_box: Handle::NONE,
             configurator,
             log,
-            light_panel,
             command_stack_viewer,
             validation_message_box,
             settings,
-            audio_panel,
-            save_scene_dialog,
+            save_scene_dialog: None,
             mode: Mode::Edit,
             game_loop_data: GameLoopData {
                 clock: Instant::now(),
@@ -1053,24 +707,8 @@ impl Editor {
             build_window: None,
             scene_settings,
             bbcode_panel,
-            particle_system_control_panel,
-            camera_control_panel,
-            mesh_control_panel,
-            audio_preview_panel,
             node_removal_dialog,
-            doc_window,
-            plugins: EditorPluginsContainer::new()
-                .with(ColliderPlugin::default())
-                .with(TileMapEditorPlugin::default())
-                .with(MaterialPlugin::default())
-                .with(RagdollPlugin::default())
-                .with(SettingsPlugin::default())
-                .with(AnimationEditorPlugin::default())
-                .with(AbsmEditorPlugin::default())
-                .with(EditorStatisticsPlugin::default())
-                .with(CurveEditorPlugin::default())
-                .with(ReflectionProbePlugin::default())
-                .with(inspector_plugin),
+            plugins: plugins.with(inspector_plugin),
             // Apparently, some window managers (like Wayland), does not send `Focused` event after the window
             // was created. So we must assume that the editor is focused by default, otherwise editor's thread
             // will sleep forever and the window won't come up.
@@ -1082,9 +720,7 @@ impl Editor {
             widget_context_menu,
             overlay_pass: None,
             highlighter: None,
-            export_window: None,
             statistics_window: None,
-            surface_data_viewer: None,
             processed_ui_messages: 0,
             styles,
             running_game_process: None,
@@ -1093,9 +729,11 @@ impl Editor {
             user_project_version: Default::default(),
             loading_scenes: Default::default(),
             scene_loading_window: None,
-            default_layout,
             startup_data: startup_data.clone(),
+            resource_event_receiver,
             property_editors,
+            clipboard: Default::default(),
+            need_apply_layout: true,
         };
 
         let mut startup_scenes = editor
@@ -1146,7 +784,7 @@ impl Editor {
     fn reload_settings(&mut self) {
         let old_subscribers = std::mem::take(&mut self.settings.subscribers);
 
-        match Settings::load() {
+        match Settings::load(self.engine.dyn_type_constructors.clone()) {
             Ok(settings) => {
                 self.settings = settings;
                 self.settings.subscribers = old_subscribers;
@@ -1160,6 +798,10 @@ impl Editor {
                     "Failed to load settings, fallback to default. Reason: {e:?}"
                 ))
             }
+        }
+
+        for plugin in self.plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
+            plugin.on_settings_loaded(&mut self.settings);
         }
 
         self.menu
@@ -1189,7 +831,7 @@ impl Editor {
         if let Some(path) = entry.path.as_ref()
             && !self.settings.recent.scenes.contains(path)
         {
-            self.settings.recent.scenes.push(path.clone());
+            self.settings.modify().recent.scenes.push(path.clone());
             self.menu
                 .file_menu
                 .update_recent_files_list(self.engine.user_interfaces.first_mut(), &self.settings);
@@ -1212,10 +854,10 @@ impl Editor {
             return;
         }
 
-        let modifiers = self.engine.user_interfaces.first_mut().keyboard_modifiers();
+        let modifiers = self.engine.user_interfaces.first().keyboard_modifiers();
         let sender = self.message_sender.clone();
-        let engine = &mut self.engine;
 
+        let plugin_count = self.plugins.0.len();
         if let Some(WidgetMessage::KeyDown(key)) = message.data() {
             let hot_key = HotKey::Some {
                 code: *key,
@@ -1223,16 +865,41 @@ impl Editor {
             };
 
             let mut processed = false;
-            let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene
-                .current_interaction_mode
-                .and_then(|current_mode| scene.interaction_modes.get_mut(&current_mode))
+
+            for i in 0..plugin_count {
+                let mut plugin =
+                    some_or_continue!(self.plugins.0.get_mut(i).and_then(|p| p.take()));
+                processed |= plugin.on_hot_key_pressed(&hot_key, self);
+                if let Some(entry) = self.plugins.0.get_mut(i) {
+                    *entry = Some(plugin);
+                }
+                if processed {
+                    break;
+                }
+            }
+
+            let engine = &mut self.engine;
+            let entry = self.scenes.current_scene_entry_mut();
+
+            for mode in entry.interaction_modes.iter() {
+                if let Some(activation_hotkey) = mode.activation_hotkey(&self.settings)
+                    && activation_hotkey == hot_key
+                {
+                    let id = mode.type_info_ref().type_uuid;
+                    self.message_sender.send(Message::SetInteractionMode(id));
+                    processed = true;
+                    break;
+                }
+            }
+
+            if !processed
+                && let Some(current_interaction_mode) = entry.interaction_modes.current_mode_mut()
             {
                 processed |= current_interaction_mode.on_hot_key_pressed(
                     &hot_key,
-                    &mut *scene.controller,
+                    &mut *entry.controller,
                     engine,
-                    &self.settings,
+                    &mut self.settings,
                 );
             }
 
@@ -1243,30 +910,6 @@ impl Editor {
                     sender.send(Message::RedoCurrentSceneCommand);
                 } else if hot_key == key_bindings.undo {
                     sender.send(Message::UndoCurrentSceneCommand);
-                } else if hot_key == key_bindings.enable_select_mode {
-                    sender.send(Message::SetInteractionMode(
-                        SelectInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_move_mode {
-                    sender.send(Message::SetInteractionMode(
-                        MoveInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_rotate_mode {
-                    sender.send(Message::SetInteractionMode(
-                        RotateInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_scale_mode {
-                    sender.send(Message::SetInteractionMode(
-                        ScaleInteractionMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_navmesh_mode {
-                    sender.send(Message::SetInteractionMode(
-                        EditNavmeshMode::type_info().type_uuid,
-                    ));
-                } else if hot_key == key_bindings.enable_terrain_mode {
-                    sender.send(Message::SetInteractionMode(
-                        TerrainInteractionMode::type_info().type_uuid,
-                    ));
                 } else if hot_key == key_bindings.load_scene {
                     sender.send(Message::OpenLoadSceneDialog);
                 } else if hot_key == key_bindings.run_game {
@@ -1296,32 +939,18 @@ impl Editor {
                     self.message_sender.send(Message::SaveAllScenes);
                 } else if hot_key == key_bindings.copy_selection {
                     let entry = self.scenes.current_scene_entry_mut();
-                    if let Some(graph_selection) = entry.selection.as_graph() {
-                        if let Some(game_scene) = entry.controller.downcast_mut::<GameScene>() {
-                            game_scene.clipboard.fill_from_selection(
-                                graph_selection,
-                                game_scene.scene,
-                                engine,
-                            );
-                        } else if let Some(ui_scene) = entry.controller.downcast_mut::<UiScene>()
-                            && let Some(selection) = entry.selection.as_ui()
-                        {
-                            ui_scene
-                                .clipboard
-                                .fill_from_selection(selection, &ui_scene.ui);
-                        }
-                    }
+                    entry.controller.copy_selection_to_clipboard(
+                        &entry.selection,
+                        &mut self.clipboard,
+                        &self.engine,
+                    );
                 } else if hot_key == key_bindings.paste {
-                    let controller = self.scenes.current_scene_controller_mut();
-                    if let Some(game_scene) = controller.downcast_mut::<GameScene>() {
-                        if !game_scene.clipboard.is_empty() {
-                            sender.do_command(PasteCommand::new(game_scene.scene_content_root));
-                        }
-                    } else if let Some(ui_scene) = controller.downcast_mut::<UiScene>()
-                        && !ui_scene.clipboard.is_empty()
-                    {
-                        sender.do_command(PasteWidgetCommand::new(ui_scene.ui.root()));
-                    }
+                    let entry = self.scenes.current_scene_entry_mut();
+                    entry.controller.paste_from_clipboard(
+                        &self.message_sender,
+                        &entry.selection,
+                        &mut self.clipboard,
+                    );
                 } else if hot_key == key_bindings.new_scene {
                     sender.send(Message::NewScene);
                 } else if hot_key == key_bindings.close_scene {
@@ -1361,17 +990,31 @@ impl Editor {
                 modifiers,
             };
 
-            let scene = self.scenes.current_scene_entry_mut();
-            if let Some(current_interaction_mode) = scene
-                .current_interaction_mode
-                .and_then(|current_mode| scene.interaction_modes.get_mut(&current_mode))
-            {
-                current_interaction_mode.on_hot_key_released(
-                    &hot_key,
-                    &mut *scene.controller,
-                    engine,
-                    &self.settings,
-                );
+            let mut processed = false;
+
+            for i in 0..plugin_count {
+                let mut plugin =
+                    some_or_continue!(self.plugins.0.get_mut(i).and_then(|p| p.take()));
+                processed |= plugin.on_hot_key_released(&hot_key, self);
+                if let Some(entry) = self.plugins.0.get_mut(i) {
+                    *entry = Some(plugin);
+                }
+                if processed {
+                    break;
+                }
+            }
+
+            if !processed {
+                let engine = &mut self.engine;
+                let scene = self.scenes.current_scene_entry_mut();
+                if let Some(current_interaction_mode) = scene.interaction_modes.current_mode_mut() {
+                    current_interaction_mode.on_hot_key_released(
+                        &hot_key,
+                        &mut *scene.controller,
+                        engine,
+                        &mut self.settings,
+                    );
+                }
             }
         }
     }
@@ -1381,8 +1024,10 @@ impl Editor {
 
         let engine = &mut self.engine;
 
-        self.save_scene_dialog
-            .handle_ui_message(message, &self.message_sender, &self.scenes);
+        if let Some(save_scene_dialog) = self.save_scene_dialog.take() {
+            self.save_scene_dialog =
+                save_scene_dialog.handle_ui_message(message, &self.message_sender, &self.scenes);
+        }
 
         let current_scene_entry = self.scenes.current_scene_entry_mut();
 
@@ -1398,24 +1043,17 @@ impl Editor {
                     inspector_window: inspector.window,
                     world_outliner_window: self.world_viewer.window,
                     asset_window: self.asset_browser.window,
-                    light_panel: self.light_panel.window,
                     log_panel: self.log.window,
-                    navmesh_panel: self.navmesh_panel.window,
-                    audio_panel: self.audio_panel.window,
                     configurator_window: self.configurator.window,
                     command_stack_panel: self.command_stack_viewer.window,
                     scene_settings: &self.scene_settings,
-                    export_window: &mut self.export_window,
                     statistics_window: &mut self.statistics_window,
                 },
                 settings: &mut self.settings,
                 icon_request_sender: self.asset_browser.preview_sender.clone(),
+                clipboard: &mut self.clipboard,
             },
         );
-
-        if let Some(surface_data_viewer) = self.surface_data_viewer.take() {
-            self.surface_data_viewer = surface_data_viewer.handle_ui_message(message, engine);
-        }
 
         let ui = engine.user_interfaces.first_mut();
         if let Some(build_window) = self.build_window.take() {
@@ -1427,15 +1065,6 @@ impl Editor {
             {
                 self.mode = Mode::Play { process, active };
             }
-        }
-        if let Some(export_window) = self.export_window.as_mut() {
-            export_window.handle_ui_message(
-                message,
-                ui,
-                &self.message_sender,
-                engine.resource_manager.clone(),
-                &self.settings.build,
-            );
         }
         if let Some(stats) = self.statistics_window.as_ref()
             && let StatisticsWindowAction::Remove = stats.handle_ui_message(message, ui)
@@ -1481,48 +1110,15 @@ impl Editor {
                 &mut self.settings,
                 current_scene_entry.path.as_ref(),
             );
-            self.particle_system_control_panel.handle_ui_message(
-                message,
-                &current_scene_entry.selection,
-                game_scene,
-                engine,
-            );
-            self.mesh_control_panel.handle_ui_message(
-                message,
-                &current_scene_entry.selection,
-                game_scene,
-                engine,
-                &self.message_sender,
-            );
-            self.audio_preview_panel.handle_ui_message(
-                message,
-                &current_scene_entry.selection,
-                game_scene,
-                engine,
-            );
 
-            self.audio_panel.handle_ui_message(
-                message,
-                &current_scene_entry.selection,
-                &self.message_sender,
-                engine,
-            );
-
-            self.navmesh_panel
-                .handle_message(message, &current_scene_entry.selection);
-
-            if let Some(interaction_mode) =
-                current_scene_entry
-                    .current_interaction_mode
-                    .and_then(|current_mode| {
-                        current_scene_entry.interaction_modes.get_mut(&current_mode)
-                    })
+            if let Some(interaction_mode) = current_scene_entry.interaction_modes.current_mode_mut()
             {
                 interaction_mode.handle_ui_message(
                     message,
                     &current_scene_entry.selection,
                     game_scene,
                     engine,
+                    &mut self.settings,
                 );
             }
 
@@ -1533,6 +1129,7 @@ impl Editor {
                 engine,
                 &self.message_sender,
                 &self.settings,
+                &mut self.clipboard,
             );
             self.world_viewer.handle_ui_message(
                 message,
@@ -1548,9 +1145,6 @@ impl Editor {
                 engine.user_interfaces.first(),
                 &mut self.settings,
             );
-
-            self.light_panel
-                .handle_ui_message(message, game_scene, engine);
         } else if let Some(ui_scene) = current_scene_entry.controller.downcast_mut::<UiScene>() {
             self.entity_creator.handle_ui_message_with_ui_scene(
                 ui_scene,
@@ -1588,6 +1182,7 @@ impl Editor {
                 ui_scene,
                 engine,
                 &self.message_sender,
+                &mut self.clipboard,
             );
         }
 
@@ -1632,14 +1227,14 @@ impl Editor {
         }
 
         if self.scenes.is_empty() {
-            Log::err("Cannot enter build mode when there is no scene!");
+            err!("Cannot enter build mode when there is no scene!");
             return;
         };
 
         let entry = self.scenes.current_scene_entry_ref();
 
         let Some(path) = entry.path.as_ref().cloned() else {
-            Log::err("Save your scene first!");
+            err!("Save your scene first!");
             return;
         };
 
@@ -1651,14 +1246,14 @@ impl Editor {
             .profiles
             .get(self.settings.build.selected_profile)
         else {
-            Log::err("Selected build profile index is invalid.");
+            err!("Selected build profile index is invalid.");
             return;
         };
 
-        Log::info(format!(
+        info!(
             "Trying to run the game using command: {}",
             build_profile.run_command
-        ));
+        );
 
         let mut command = build_profile.run_command.make_command();
 
@@ -1696,23 +1291,23 @@ impl Editor {
 
                 self.on_mode_changed();
             }
-            Err(e) => Log::err(format!("Failed to enter play mode: {e:?}")),
+            Err(e) => err!("Failed to enter play mode: {e:?}"),
         }
     }
 
     fn set_build_mode(&mut self, play_after_build: bool) {
         if matches!(self.mode, Mode::Build { .. }) {
-            Log::err("Cannot enter build mode when another build mode is active!");
+            err!("Cannot enter build mode when another build mode is active!");
             return;
         }
 
         if self.scenes.is_empty() {
-            Log::err("Cannot enter build mode when there is no scene!");
+            err!("Cannot enter build mode when there is no scene!");
             return;
         };
 
         if self.scenes.current_scene_entry_ref().path.is_none() {
-            Log::err("Save your scene first!");
+            err!("Save your scene first!");
             return;
         }
 
@@ -1722,7 +1317,7 @@ impl Editor {
             .profiles
             .get(self.settings.build.selected_profile)
         else {
-            Log::err("Selected build profile index is invalid.");
+            err!("Selected build profile index is invalid.");
             return;
         };
 
@@ -1786,8 +1381,6 @@ impl Editor {
         self.world_viewer.on_mode_changed(ui, &self.mode);
         self.asset_browser.on_mode_changed(ui, &self.mode);
         self.command_stack_viewer.on_mode_changed(ui, &self.mode);
-        self.audio_panel.on_mode_changed(ui, &self.mode);
-        self.navmesh_panel.on_mode_changed(ui, &self.mode);
         self.menu.on_mode_changed(ui, &self.mode);
     }
 
@@ -1803,9 +1396,6 @@ impl Editor {
 
         self.scene_viewer
             .sync_to_model(&self.scenes, &self.settings, engine);
-        if let Some(exporter) = self.export_window.as_ref() {
-            exporter.sync_to_model(engine.user_interfaces.first_mut());
-        }
 
         let current_scene_entry = self.scenes.current_scene_entry_mut();
         self.command_stack_viewer.sync_to_model(
@@ -1814,6 +1404,7 @@ impl Editor {
                 &mut current_scene_entry.command_stack,
                 &mut current_scene_entry.selection,
                 engine,
+                &mut self.clipboard,
             ),
             engine.user_interfaces.first_mut(),
         );
@@ -1824,6 +1415,7 @@ impl Editor {
             engine,
             self.message_sender.clone(),
             self.asset_browser.preview_sender.clone(),
+            &self.settings,
         );
 
         if let Some(game_scene) = current_scene_entry.controller.downcast_mut::<GameScene>() {
@@ -1841,11 +1433,6 @@ impl Editor {
                 engine.user_interfaces.first_mut(),
                 &self.settings,
             );
-
-            self.audio_panel
-                .sync_to_model(&current_scene_entry.selection, game_scene, engine);
-            self.navmesh_panel
-                .sync_to_model(engine, &current_scene_entry.selection, game_scene);
         } else if let Some(ui_scene) = current_scene_entry.controller.downcast_mut::<UiScene>() {
             self.bbcode_panel.sync_to_model(
                 &current_scene_entry.selection,
@@ -1911,6 +1498,7 @@ impl Editor {
             command,
             &mut current_scene_entry.selection,
             engine,
+            &mut self.clipboard,
         );
 
         true
@@ -1927,6 +1515,7 @@ impl Editor {
             &mut current_scene_entry.command_stack,
             &mut current_scene_entry.selection,
             engine,
+            &mut self.clipboard,
         );
 
         true
@@ -1939,6 +1528,7 @@ impl Editor {
             &mut current_scene_entry.command_stack,
             &mut current_scene_entry.selection,
             engine,
+            &mut self.clipboard,
         );
 
         if let Some(command) = current_scene_entry.command_stack.top_command() {
@@ -1955,22 +1545,12 @@ impl Editor {
             &mut current_scene_entry.command_stack,
             &mut current_scene_entry.selection,
             &mut engine.scenes,
+            &mut self.clipboard,
         );
         true
     }
 
     fn try_leave_preview_mode(&mut self) {
-        let entry = self.scenes.current_scene_entry_mut();
-        if let Some(game_scene) = entry.controller.downcast_mut::<GameScene>() {
-            let engine = &mut self.engine;
-            self.particle_system_control_panel
-                .leave_preview_mode(game_scene, engine);
-            self.camera_control_panel
-                .leave_preview_mode(game_scene, engine);
-            self.audio_preview_panel
-                .leave_preview_mode(game_scene, engine);
-        }
-
         for_each_plugin!(self.plugins => on_leave_preview_mode(self));
     }
 
@@ -1995,11 +1575,7 @@ impl Editor {
             Mode::Play { .. } => false,
         };
 
-        self.particle_system_control_panel.is_in_preview_mode()
-            || self.audio_preview_panel.is_in_preview_mode()
-            || self.light_panel.is_in_preview_mode()
-            || self.export_window.is_some()
-            || is_any_plugin_in_preview_mode
+        is_any_plugin_in_preview_mode
             || self.scenes.current_scene_controller_ref().is_interacting()
             || stays_active
     }
@@ -2008,10 +1584,10 @@ impl Editor {
         let path = match make_relative_path(path.clone()) {
             Ok(path) => path,
             Err(err) => {
-                Log::err(format!(
+                err!(
                     "Failed to create relative path for {}. Reason: {err}",
                     path.display()
-                ));
+                );
                 return;
             }
         };
@@ -2029,7 +1605,7 @@ impl Editor {
         let engine = &mut self.engine;
         if let Some(entry) = self.scenes.entry_by_scene_id_mut(id) {
             if !self.settings.recent.scenes.contains(&path) {
-                self.settings.recent.scenes.push(path.clone());
+                self.settings.modify().recent.scenes.push(path.clone());
                 self.menu
                     .file_menu
                     .update_recent_files_list(engine.user_interfaces.first_mut(), &self.settings);
@@ -2149,10 +1725,7 @@ impl Editor {
                     }
                 });
             } else {
-                Log::err(format!(
-                    "{} is not a game scene or UI scene!",
-                    scene_path.display()
-                ));
+                err!("{} is not a game scene or UI scene!", scene_path.display());
             }
         }
     }
@@ -2162,7 +1735,21 @@ impl Editor {
         if force {
             loop_controller.exit();
         } else if let Some(first_unsaved) = self.scenes.first_unsaved_scene() {
-            engine.user_interfaces.first_mut().send(
+            let ui = engine.user_interfaces.first_mut();
+
+            self.exit_message_box = MessageBoxBuilder::new(
+                WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(100.0))
+                    .can_close(false)
+                    .can_minimize(false)
+                    .can_maximize(false)
+                    .open(false)
+                    .with_remove_on_close(true)
+                    .with_title(WindowTitle::text("Unsaved changes")),
+            )
+            .with_buttons(MessageBoxButtons::YesNoCancel)
+            .build(&mut ui.build_ctx());
+
+            ui.send(
                 self.exit_message_box,
                 MessageBoxMessage::Open {
                     title: None,
@@ -2200,9 +1787,12 @@ impl Editor {
 
         let engine = &mut self.engine;
         if let Some(mut entry) = self.scenes.take_scene(id) {
-            entry
-                .controller
-                .on_destroy(&mut entry.command_stack, engine, &mut entry.selection);
+            entry.controller.on_destroy(
+                &mut entry.command_stack,
+                engine,
+                &mut entry.selection,
+                &mut self.clipboard,
+            );
 
             if closing_current_scene {
                 // Preview frame has scene frame texture assigned, it must be cleared explicitly,
@@ -2257,7 +1847,7 @@ impl Editor {
 
         self.poll_ui_messages();
 
-        self.world_viewer.sync_selection = true;
+        self.world_viewer.selection_sync_mode = SelectionSyncMode::default();
 
         let scene = self.scenes.current_scene_entry_mut();
         self.scene_viewer
@@ -2305,7 +1895,7 @@ impl Editor {
             self.message_sender.clone(),
             &self.scene_viewer,
             &mut self.engine,
-            &self.settings,
+            &mut self.settings,
         );
         self.add_scene(entry);
     }
@@ -2339,23 +1929,25 @@ impl Editor {
         let registry_folder = engine.resource_manager.registry_folder();
         match FileSystemWatcher::new(&registry_folder, Duration::from_secs(1)) {
             Ok(watcher) => {
-                engine.resource_manager.state().set_watcher(Some(watcher));
+                engine.resource_manager.set_watcher(Some(watcher));
             }
             Err(e) => {
-                Log::err(format!("Unable to create resource watcher. Reason {e:?}"));
+                err!("Unable to create resource watcher. Reason {e:?}");
             }
         }
 
-        engine.resource_manager.state().destroy_unused_resources();
+        engine
+            .resource_manager
+            .resources
+            .safe_write()
+            .destroy_unused_resources();
 
         self.asset_browser.set_working_directory(engine);
 
         self.world_viewer
             .on_configure(engine.user_interfaces.first(), &self.settings);
 
-        Log::info(format!(
-            "New working directory was successfully set: {working_directory:?}"
-        ));
+        info!("New working directory was successfully set: {working_directory:?}");
     }
 
     fn poll_ui_messages(&mut self) -> usize {
@@ -2398,7 +1990,7 @@ impl Editor {
                             Log::warn(format!("Game was closed: {status:?}"))
                         }
                     }
-                    Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                    Err(err) => err!("Failed to wait for game process: {err:?}"),
                 }
             }
             Mode::Build {
@@ -2429,10 +2021,10 @@ impl Editor {
 
                                 *process = Some(new_process);
                             }
-                            Err(e) => Log::err(format!("Failed to enter build mode: {e:?}")),
+                            Err(e) => err!("Failed to enter build mode: {e:?}"),
                         }
                     } else {
-                        Log::warn("Empty build command queue!");
+                        warn!("Empty build command queue!");
                         self.mode = Mode::Edit;
                         self.on_mode_changed();
                         return;
@@ -2451,7 +2043,7 @@ impl Editor {
                                 let wtf_code = 12345;
                                 let code = status.code().unwrap_or(wtf_code);
                                 if code != success_code {
-                                    Log::err("Failed to build the game!");
+                                    err!("Failed to build the game!");
                                     self.mode = Mode::Edit;
                                     self.on_mode_changed();
                                 } else if queue.is_empty() && play_after_build {
@@ -2481,7 +2073,7 @@ impl Editor {
                                 }
                             }
                         }
-                        Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                        Err(err) => err!("Failed to wait for game process: {err:?}"),
                     }
                 }
             }
@@ -2489,7 +2081,120 @@ impl Editor {
         }
     }
 
+    fn handle_reloaded_resources(&mut self) {
+        fn handle_reloaded_ui(
+            resource_manager: ResourceManager,
+            ui_scene: &mut UiScene,
+            ui_resource: Resource<UserInterface>,
+        ) -> bool {
+            ResourceDependencyGraph::new(ui_resource.clone(), resource_manager).resolve();
+            let mut used_resources = FxHashSet::default();
+            collect_used_resources(&ui_scene.ui, &mut used_resources);
+            if used_resources.contains(&ui_resource.clone().into_untyped()) {
+                ui_scene.ui.resolve();
+                true
+            } else {
+                false
+            }
+        }
+
+        fn handle_reloaded_scene(
+            scenes: &mut fyrox::scene::SceneContainer,
+            resource_manager: ResourceManager,
+            game_scene: &mut GameScene,
+            model: Resource<Model>,
+        ) -> bool {
+            ResourceDependencyGraph::new(model.clone(), resource_manager).resolve();
+            let scene = &mut scenes[game_scene.scene];
+            let mut used_resources = FxHashSet::default();
+            collect_used_resources(scene, &mut used_resources);
+            if used_resources.contains(&model.clone().into_untyped()) {
+                scene.resolve();
+                true
+            } else {
+                false
+            }
+        }
+
+        let mut need_sync = false;
+        let current_scene = some_or_return!(self.scenes.current_scene_index());
+        while let Ok(event) = self.resource_event_receiver.try_recv() {
+            let ResourceEvent::Reloaded(resource) = event else {
+                continue;
+            };
+
+            let resource_path = self
+                .engine
+                .resource_manager
+                .resource_path(&resource)
+                .unwrap_or_default();
+            info!(
+                "A resource {} was reloaded, propagating changes to edited scenes...",
+                resource_path.display()
+            );
+
+            for (i, entry) in self.scenes.iter_mut().enumerate() {
+                if i == current_scene {
+                    continue;
+                }
+
+                let mut changes_propagated = false;
+                let resource_manager = self.engine.resource_manager.clone();
+                if let (Some(ui_scene), Some(ui_resource)) = (
+                    entry.controller.downcast_mut::<UiScene>(),
+                    resource.try_cast::<UserInterface>(),
+                ) {
+                    if handle_reloaded_ui(resource_manager, ui_scene, ui_resource) {
+                        changes_propagated = true;
+                    }
+                } else if let (Some(game_scene), Some(model)) = (
+                    entry.controller.downcast_mut::<GameScene>(),
+                    resource.try_cast::<Model>(),
+                ) {
+                    let scenes = &mut self.engine.scenes;
+                    if handle_reloaded_scene(scenes, resource_manager, game_scene, model) {
+                        changes_propagated = true;
+                    }
+                }
+
+                if changes_propagated {
+                    info!(
+                        "Changes applied to {:?} scene! Command history erased.",
+                        entry.path
+                    );
+                    entry.controller.clear_command_stack(
+                        &mut entry.command_stack,
+                        &mut entry.selection,
+                        &mut self.engine.scenes,
+                        &mut self.clipboard,
+                    );
+                    need_sync = true;
+                }
+            }
+        }
+        if need_sync {
+            self.message_sender.send(Message::ForceSync);
+        }
+    }
+
+    fn handle_changed_layout(&mut self) {
+        if self.need_apply_layout {
+            let layout = self.settings.windows.layout.clone();
+            for_each_plugin!(self.plugins => on_before_layout_changed(&layout, self));
+
+            self.engine
+                .user_interfaces
+                .first()
+                .send(self.docking_manager, DockingManagerMessage::Layout(layout));
+
+            self.need_apply_layout = false;
+        }
+    }
+
     fn update(&mut self, dt: f32, loop_controller: ApplicationLoopController) {
+        self.handle_reloaded_resources();
+        self.handle_changed_layout();
+
         for_each_plugin!(self.plugins => on_update(self, loop_controller));
 
         let settings_data = self.settings.data_mut();
@@ -2518,15 +2223,9 @@ impl Editor {
         }
 
         self.log.update(self.settings.general.max_log_entries, ui);
-        if let Some(export_window) = self.export_window.as_mut() {
-            export_window.update(ui);
-        }
 
         self.asset_browser
             .update(&mut self.engine, &self.message_sender);
-        if let Some(surface_data_viewer) = self.surface_data_viewer.as_mut() {
-            surface_data_viewer.update(&mut self.engine);
-        }
 
         self.scene_viewer
             .pre_update(&self.settings, &mut self.engine);
@@ -2535,10 +2234,6 @@ impl Editor {
             if let Some(stats) = self.statistics_window.as_ref() {
                 stats.update(game_scene.scene, &self.engine);
             }
-
-            self.light_panel.update(game_scene, &mut self.engine);
-            self.audio_preview_panel
-                .update(&entry.selection, game_scene, &self.engine);
             self.scene_viewer.update(game_scene, &mut self.engine);
         }
 
@@ -2562,36 +2257,14 @@ impl Editor {
 
                 editor_messages_processed_count += 1;
 
-                self.save_scene_dialog
-                    .handle_message(&message, &self.message_sender);
+                if let Some(save_scene_dialog) = self.save_scene_dialog.take() {
+                    self.save_scene_dialog =
+                        save_scene_dialog.handle_message(&message, &self.message_sender);
+                }
 
                 let entry = self.scenes.current_scene_entry_mut();
                 self.asset_browser
                     .on_message(&mut self.engine, entry, &message, &self.plugins);
-                self.particle_system_control_panel.handle_message(
-                    &message,
-                    &entry.selection,
-                    entry.controller.downcast_mut::<GameScene>(),
-                    &mut self.engine,
-                );
-                self.camera_control_panel.handle_message(
-                    &message,
-                    &entry.selection,
-                    entry.controller.downcast_mut::<GameScene>(),
-                    &mut self.engine,
-                );
-                self.mesh_control_panel.handle_message(
-                    &message,
-                    &entry.selection,
-                    entry.controller.downcast_mut::<GameScene>(),
-                    &mut self.engine,
-                );
-                self.audio_preview_panel.handle_message(
-                    &message,
-                    &entry.selection,
-                    entry.controller.downcast_mut::<GameScene>(),
-                    &mut self.engine,
-                );
                 self.bbcode_panel.handle_message(
                     &message,
                     &entry.selection,
@@ -2602,11 +2275,33 @@ impl Editor {
                     entry
                         .controller
                         .on_message(&message, &entry.selection, &mut self.engine);
-                needs_sync |=
-                    entry
-                        .controller
-                        .on_message(&message, &entry.selection, &mut self.engine);
                 self.scene_viewer.handle_message(&message, &mut self.engine);
+
+                if let Some(game_scene) = entry.controller.downcast_ref::<GameScene>() {
+                    self.world_viewer.on_message(
+                        &message,
+                        &EditorSceneWrapper {
+                            selection: &entry.selection,
+                            game_scene,
+                            scene: &mut self.engine.scenes[game_scene.scene],
+                            sender: &self.message_sender,
+                            path: entry.path.as_deref(),
+                            resource_manager: &self.engine.resource_manager,
+                            instantiation_scale: self.settings.model.instantiation_scale,
+                        },
+                    );
+                } else if let Some(ui_scene) = entry.controller.downcast_mut::<UiScene>() {
+                    self.world_viewer.on_message(
+                        &message,
+                        &UiSceneWorldViewerDataProvider {
+                            ui: &mut ui_scene.ui,
+                            path: entry.path.as_deref(),
+                            selection: &entry.selection,
+                            sender: &self.message_sender,
+                            resource_manager: &self.engine.resource_manager,
+                        },
+                    );
+                }
 
                 match message {
                     Message::DoCommand(command) => {
@@ -2620,9 +2315,6 @@ impl Editor {
                     }
                     Message::ClearCurrentSceneCommandStack => {
                         needs_sync |= self.clear_current_scene_command_stack();
-                    }
-                    Message::SelectionChanged { .. } => {
-                        self.world_viewer.sync_selection = true;
                     }
                     Message::SaveScene { id: scene, path } => self.save_scene(scene, path),
                     Message::AddScene { scene, path } => {
@@ -2645,7 +2337,7 @@ impl Editor {
                             self.message_sender.clone(),
                             &self.scene_viewer,
                             &mut self.engine,
-                            &self.settings,
+                            &mut self.settings,
                         );
                         self.add_scene(entry);
                     }
@@ -2654,9 +2346,11 @@ impl Editor {
                         needs_sync = true;
                     }
                     Message::SetInteractionMode(mode_kind) => {
-                        self.scenes
-                            .current_scene_entry_mut()
-                            .set_interaction_mode(&mut self.engine, Some(mode_kind));
+                        self.scenes.current_scene_entry_mut().set_interaction_mode(
+                            &mut self.engine,
+                            Some(mode_kind),
+                            &mut self.settings,
+                        );
                     }
                     Message::Exit { force } => self.exit(force, loop_controller),
                     Message::CloseScene(scene) => {
@@ -2720,13 +2414,14 @@ impl Editor {
                             default_file_info,
                         );
                     }
-                    Message::OpenSaveSceneConfirmationDialog { id, action } => {
-                        self.save_scene_dialog.open(
-                            self.engine.user_interfaces.first(),
-                            id,
-                            &self.scenes,
-                            action,
-                        );
+                    Message::OpenSaveSceneConfirmationDialog { scene_id } => {
+                        let ui = self.engine.user_interfaces.first_mut();
+                        if let Some(existing) = self.save_scene_dialog.take() {
+                            existing.force_destroy(ui);
+                        }
+                        let mut dialog = SaveSceneConfirmationDialog::new(&mut ui.build_ctx());
+                        dialog.open(ui, scene_id, &self.scenes);
+                        self.save_scene_dialog = Some(dialog);
                     }
                     Message::ForceSync => {
                         needs_sync = true;
@@ -2739,10 +2434,6 @@ impl Editor {
                             }
                         }
                     }
-                    Message::ShowDocumentation(doc) => {
-                        self.doc_window
-                            .open(doc, self.engine.user_interfaces.first_mut());
-                    }
                     Message::SaveLayout => {
                         self.save_layout();
                     }
@@ -2752,16 +2443,14 @@ impl Editor {
                     Message::ResetLayout => {
                         self.reset_layout();
                     }
-                    Message::ViewSurfaceData(data) => {
-                        let mut viewer = SurfaceDataViewer::new(&mut self.engine);
-                        viewer.open(data, &mut self.engine);
-                        self.surface_data_viewer = Some(viewer);
-                    }
                     Message::SyncInteractionModes => {
                         self.scene_viewer.sync_interaction_modes(
                             self.scenes.current_scene_entry_mut(),
                             self.engine.user_interfaces.first_mut(),
                         );
+                    }
+                    Message::DeferredCall(action) => {
+                        action.0(self);
                     }
                     _ => (),
                 }
@@ -2800,15 +2489,12 @@ impl Editor {
                 .set_render_target(self.engine.user_interfaces.first(), Some(new_render_target));
         }
 
-        if let Some(interaction_mode) = entry
-            .current_interaction_mode
-            .and_then(|current_mode| entry.interaction_modes.get_mut(&current_mode))
-        {
+        if let Some(interaction_mode) = entry.interaction_modes.current_mode_mut() {
             interaction_mode.update(
                 &entry.selection,
                 &mut **controller,
                 &mut self.engine,
-                &self.settings,
+                &mut self.settings,
             );
         }
 
@@ -2825,23 +2511,16 @@ impl Editor {
     fn save_layout(&mut self) {
         let ui = self.engine.user_interfaces.first();
         let layout = ui[self.docking_manager].layout(ui);
-        self.settings.windows.layout = Some(layout);
+        self.settings.modify().windows.layout = layout;
     }
 
     fn load_layout(&mut self) {
-        if let Some(layout) = self.settings.windows.layout.as_ref() {
-            self.engine.user_interfaces.first().send(
-                self.docking_manager,
-                DockingManagerMessage::Layout(layout.clone()),
-            );
-        }
+        self.need_apply_layout = true;
     }
 
-    fn reset_layout(&self) {
-        self.engine.user_interfaces.first().send(
-            self.docking_manager,
-            DockingManagerMessage::Layout(self.default_layout.clone()),
-        );
+    fn reset_layout(&mut self) {
+        self.settings.modify().windows.layout = WindowsSettings::default_layout();
+        self.need_apply_layout = true;
     }
 
     fn refresh_entity_creator(&mut self) {
@@ -2914,17 +2593,18 @@ impl Editor {
         Ok(())
     }
 
-    pub fn add_editor_plugin<P>(&mut self, plugin: P)
+    pub fn add_editor_plugin<P>(&mut self, mut plugin: P)
     where
         P: EditorPlugin + 'static,
     {
+        plugin.on_register(&self.engine.dyn_type_constructors);
+        plugin.on_settings_loaded(&mut self.settings);
         self.plugins.add(plugin);
     }
 
     pub fn is_active(&self) -> bool {
         self.settings.general.keep_editor_active
             || (!self.update_loop_state.is_suspended()
-            && (self.focused || !self.settings.general.suspend_unfocused_editor)
             // Keep the editor active if user holds any mouse button.
             || self.engine.user_interfaces.first().captured_node().is_some()
             // Keep the editor active until it fully loads all the queued scenes.
@@ -2977,7 +2657,7 @@ impl Editor {
                 Ok(_) => {
                     Log::info("Graphics settings were applied successfully!");
                 }
-                Err(e) => Log::err(format!("Failed to apply graphics settings! Reason: {e:?}")),
+                Err(e) => err!("Failed to apply graphics settings! Reason: {e:?}"),
             }
         }
     }
@@ -2991,10 +2671,7 @@ impl Editor {
 
     fn try_process_file_system_events(&mut self) {
         if self.focused {
-            self.engine
-                .resource_manager
-                .state()
-                .process_filesystem_events();
+            self.engine.resource_manager.process_filesystem_events();
         }
     }
 
@@ -3052,12 +2729,14 @@ impl Editor {
                                         ],
                                     );
 
+                                    let settings = self.settings.modify();
+
                                     if size.width > 0 && size.height > 0 {
-                                        self.settings.windows.window_size.x = size.width as f32;
-                                        self.settings.windows.window_size.y = size.height as f32;
+                                        settings.windows.window_size.x = size.width as f32;
+                                        settings.windows.window_size.y = size.height as f32;
                                     }
 
-                                    self.settings.windows.window_maximized = window.is_maximized();
+                                    settings.windows.window_maximized = window.is_maximized();
                                 }
                             }
                             WindowEvent::Focused(focused) => {
@@ -3068,8 +2747,9 @@ impl Editor {
                             // Allow the window to go outside the screen bounds by a little. This
                             // happens when the window is maximized.
                             if new_position.x > -50 && new_position.y > -50 => {
-                                self.settings.windows.window_position.x = new_position.x as f32;
-                                self.settings.windows.window_position.y = new_position.y as f32;
+                                let settings = self.settings.modify();
+                                settings.windows.window_position.x = new_position.x as f32;
+                                settings.windows.window_position.y = new_position.y as f32;
                             }
                             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                                 set_ui_scaling(
@@ -3109,6 +2789,9 @@ impl Editor {
                     }
                     Event::LoopExiting => {
                         self.on_exit();
+                    }
+                    Event::UserEvent(()) => {
+                        self.update_loop_state.request_update_in_current_frame();
                     }
                     _ => {
                         if self.is_active() {
@@ -3224,11 +2907,16 @@ fn update(editor: &mut Editor, loop_controller: ApplicationLoopController) -> f3
                             &mut entry.command_stack,
                             &mut entry.selection,
                             &mut editor.engine.scenes,
+                            &mut editor.clipboard,
                         );
                         entry.selection = Default::default();
 
                         Log::warn(format!("Command stack flushed for scene {i}"));
                     }
+
+                    // Clear the clipboard, otherwise there might be an entity from a plugin and
+                    // its destructor will cause crash.
+                    editor.clipboard.clear();
 
                     editor.message_sender.send(Message::SelectionChanged {
                         old_selection: Default::default(),

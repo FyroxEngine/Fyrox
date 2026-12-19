@@ -24,6 +24,8 @@ use crate::{
     upgrade::UpgradeTool,
     utils::{self, is_production_ready},
 };
+use fyrox::core::err;
+use fyrox::gui::load_image;
 use fyrox::{
     core::{
         color::Color,
@@ -58,10 +60,7 @@ use fyrox::{
         style::{Style, resource::StyleResourceExt},
         text::{Text, TextBuilder, TextMessage},
         text_box::EmptyTextPlaceholder,
-        utils::{
-            ImageButtonBuilder, load_image, make_simple_tooltip,
-            make_text_and_image_button_with_tooltip,
-        },
+        utils::{ImageButtonBuilder, make_simple_tooltip, make_text_and_image_button_with_tooltip},
         widget::{WidgetBuilder, WidgetMessage},
         window::{WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
     },
@@ -186,7 +185,7 @@ fn make_project_item(
             .with_height(40.0)
             .on_column(0),
     )
-    .with_opt_texture(load_image(include_bytes!("../resources/icon.png")))
+    .with_texture(load_image!("../resources/icon.png"))
     .build(ctx);
 
     let hot_reload = ImageBuilder::new(
@@ -196,7 +195,7 @@ fn make_project_item(
             .with_margin(Thickness::uniform(2.0))
             .with_visibility(hot_reload),
     )
-    .with_opt_texture(load_image(include_bytes!("../resources/flame.png")))
+    .with_texture(load_image!("../resources/flame.png"))
     .build(ctx);
 
     let engine_version = TextBuilder::new(
@@ -341,7 +340,7 @@ impl ProjectManager {
         let (sender, receiver) = std::sync::mpsc::channel();
         Log::add_listener(sender);
 
-        let log = LogPanel::new(ctx, receiver, None, false);
+        let log = LogPanel::new(ctx, receiver, None.into(), false);
 
         let is_ready = is_production_ready();
 
@@ -392,7 +391,7 @@ impl ProjectManager {
             "Create",
             20.0,
             20.0,
-            load_image(include_bytes!("../resources/plus.png")),
+            load_image!("../resources/plus.png"),
             create_tooltip,
             0,
             0,
@@ -405,7 +404,7 @@ impl ProjectManager {
             "Import",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/open-folder.png")),
+            load_image!("../resources/open-folder.png"),
             import_tooltip,
             0,
             1,
@@ -422,7 +421,7 @@ impl ProjectManager {
         .with_empty_text_placeholder(EmptyTextPlaceholder::Text("Search for a project"))
         .build(ctx);
         let open_settings = ImageButtonBuilder::default()
-            .with_image(load_image(include_bytes!("../resources/gear.png")))
+            .with_raw_image(load_image!("../resources/gear.png"))
             .with_image_size(18.0)
             .with_tooltip("Settings\nHotkey: Ctrl+S")
             .with_tab_index(Some(7))
@@ -430,7 +429,7 @@ impl ProjectManager {
         ctx[open_settings].set_column(3);
 
         let open_help = ImageButtonBuilder::default()
-            .with_image(load_image(include_bytes!("../resources/question.png")))
+            .with_raw_image(load_image!("../resources/question.png"))
             .with_image_size(18.0)
             .with_tooltip("Help\nHotkey: F1")
             .with_tab_index(Some(8))
@@ -456,7 +455,7 @@ impl ProjectManager {
                                 .with_height(18.0)
                                 .on_column(0),
                         )
-                        .with_opt_texture(load_image(include_bytes!("../resources/caution.png")))
+                        .with_texture(load_image!("../resources/caution.png"))
                         .build(ctx),
                     )
                     .with_child({
@@ -525,7 +524,7 @@ impl ProjectManager {
             "Edit",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/pencil.png")),
+            load_image!("../resources/pencil.png"),
             edit_tooltip,
             0,
             0,
@@ -538,7 +537,7 @@ impl ProjectManager {
             "Run",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/play.png")),
+            load_image!("../resources/play.png"),
             run_tooltip,
             0,
             0,
@@ -551,7 +550,7 @@ impl ProjectManager {
             "Delete",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/delete.png")),
+            load_image!("../resources/delete.png"),
             delete_tooltip,
             0,
             0,
@@ -564,7 +563,7 @@ impl ProjectManager {
             "Upgrade",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/up.png")),
+            load_image!("../resources/up.png"),
             upgrade_tooltip,
             0,
             0,
@@ -577,7 +576,7 @@ impl ProjectManager {
             "Locate",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/location.png")),
+            load_image!("../resources/location.png"),
             locate_tooltip,
             0,
             0,
@@ -590,7 +589,7 @@ impl ProjectManager {
             "Open IDE",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/ide.png")),
+            load_image!("../resources/ide.png"),
             open_ide_tooltip,
             0,
             0,
@@ -603,7 +602,7 @@ impl ProjectManager {
             "Exclude",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/cross.png")),
+            load_image!("../resources/cross.png"),
             exclude_project_tooltip,
             0,
             0,
@@ -616,7 +615,7 @@ impl ProjectManager {
             "Clean",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/clean.png")),
+            load_image!("../resources/clean.png"),
             clean_project_tooltip,
             0,
             0,
@@ -629,7 +628,7 @@ impl ProjectManager {
             "Donate",
             22.0,
             22.0,
-            load_image(include_bytes!("../resources/donate.png")),
+            load_image!("../resources/donate.png"),
             donate_tooltip,
             2,
             0,
@@ -868,7 +867,7 @@ impl ProjectManager {
 
                         *process = Some(new_process);
                     }
-                    Err(e) => Log::err(format!("Failed to enter build mode: {e:?}")),
+                    Err(e) => err!("Failed to enter build mode: {e:?}"),
                 }
             } else {
                 Log::warn("Empty build command queue!");
@@ -885,7 +884,7 @@ impl ProjectManager {
                         let err_code = 101;
                         let code = status.code().unwrap_or(err_code);
                         if code == err_code {
-                            Log::err("Failed to build the game!");
+                            err!("Failed to build the game!");
                             self.mode = Mode::Normal;
                         } else if queue.is_empty() {
                             if let Some(build_window) = self.build_window.take() {
@@ -901,7 +900,7 @@ impl ProjectManager {
                         }
                     }
                 }
-                Err(err) => Log::err(format!("Failed to wait for game process: {err:?}")),
+                Err(err) => err!("Failed to wait for game process: {err:?}"),
             }
         }
     }
@@ -935,17 +934,17 @@ impl ProjectManager {
         let metadata = match utils::read_crate_metadata(&manifest_path) {
             Ok(metadata) => metadata,
             Err(err) => {
-                Log::err(format!(
+                err!(
                     "Failed to read manifest at {}: {}",
                     manifest_path.display(),
                     err
-                ));
+                );
                 return;
             }
         };
 
         if !utils::has_fyrox_in_deps(&metadata) {
-            Log::err(format!("{manifest_path:?} is not a Fyrox project."));
+            err!("{manifest_path:?} is not a Fyrox project.");
             return;
         }
 
@@ -961,9 +960,7 @@ impl ProjectManager {
             });
             self.refresh(ui);
         } else {
-            Log::err(format!(
-                "{manifest_path:?} does not contain a game package!"
-            ));
+            err!("{manifest_path:?} does not contain a game package!");
         }
     }
 
@@ -1158,9 +1155,7 @@ impl ProjectManager {
 
         let mut command = open_ide_command.make_command();
         if let Err(err) = command.spawn() {
-            Log::err(format!(
-                "Unable to open the IDE using {open_ide_command} command. Reason: {err:?}"
-            ));
+            err!("Unable to open the IDE using {open_ide_command} command. Reason: {err:?}");
 
             self.on_open_settings_click(ui);
         }

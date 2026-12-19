@@ -24,12 +24,12 @@
 use crate::core::{
     ImmutableString,
     algebra::{Unit, UnitQuaternion, Vector2, Vector3, Vector4},
-    log::Log,
     math::lerpf,
     num_traits::AsPrimitive,
     reflect::prelude::*,
     visitor::prelude::*,
 };
+use fyrox_core::err;
 use std::any::TypeId;
 use std::{
     any,
@@ -264,10 +264,10 @@ impl TrackValue {
                 *any_val = value;
                 true
             } else {
-                Log::err(format!(
+                err!(
                     "Animation: unable to set value of type {}! Types mismatch!",
                     any::type_name::<T>()
-                ));
+                );
                 false
             }
         }
@@ -415,9 +415,7 @@ impl BoundValue {
                 }
             }
             Err(err) => {
-                Log::err(format!(
-                    "Failed to set property {property_path}! Reason: {err:?}"
-                ));
+                err!("Failed to set property {property_path}! Reason: {err:?}");
             }
         });
     }

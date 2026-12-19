@@ -18,18 +18,19 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::scene::EntityInfo;
+use crate::game_scene::EntityInfo;
+use crate::scene::controller::SceneController;
 use crate::{
     command::{Command, CommandGroup, SetPropertyCommand, make_command},
     fyrox::{
         core::{pool::Handle, reflect::Reflect, some_or_return},
         engine::Engine,
         graph::{NodeWrapper, SceneGraph},
-        gui::{UiNode, UserInterface, inspector::PropertyChanged},
+        gui::{UiNode, inspector::PropertyChanged},
         scene::SceneContainer,
     },
+    game_scene::{SelectionContainer, commands::ChangeSelectionCommand},
     message::MessageSender,
-    scene::{SelectionContainer, commands::ChangeSelectionCommand, controller::SceneController},
     ui_scene::{
         UiScene,
         commands::{
@@ -42,6 +43,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UiSelection {
     pub widgets: Vec<Handle<UiNode>>,
+    pub flags: u32,
 }
 
 impl SelectionContainer for UiSelection {
@@ -60,6 +62,7 @@ impl SelectionContainer for UiSelection {
             && let Ok(widget) = ui_scene.ui.try_get_node(*first)
         {
             (callback)(EntityInfo {
+                selection_entity: first,
                 entity: widget.inner_ref(),
                 has_inheritance_parent: widget.has_inheritance_parent(),
                 read_only: false,
@@ -141,16 +144,14 @@ impl SelectionContainer for UiSelection {
         }
 
         // Change selection first.
-        let mut command_group = CommandGroup::from(vec![Command::new(
-            ChangeSelectionCommand::new(Default::default()),
-        )]);
-
-        let root_nodes = selection.root_widgets(&ui_scene.ui);
-
-        for root_node in root_nodes {
-            command_group.push(DeleteWidgetsSubGraphCommand::new(root_node));
-        }
-
+        let root_nodes = ui_scene.ui.root_nodes(&selection.widgets);
+        let command_group = CommandGroup::new()
+            .with(ChangeSelectionCommand::new(Default::default()))
+            .with_many(
+                root_nodes
+                    .into_iter()
+                    .map(DeleteWidgetsSubGraphCommand::new),
+            );
         Some(Command::new(command_group))
     }
 }
@@ -161,10 +162,12 @@ impl UiSelection {
         if node.is_none() {
             Self {
                 widgets: Default::default(),
+                flags: 0,
             }
         } else {
             Self {
                 widgets: vec![node],
+                flags: 0,
             }
         }
     }
@@ -183,41 +186,5 @@ impl UiSelection {
         } else {
             self.widgets.push(handle);
         }
-    }
-
-    pub fn root_widgets(&self, ui: &UserInterface) -> Vec<Handle<UiNode>> {
-        // Helper function.
-        fn is_descendant_of(
-            handle: Handle<UiNode>,
-            other: Handle<UiNode>,
-            ui: &UserInterface,
-        ) -> bool {
-            for &child in ui.node(other).children() {
-                if child == handle {
-                    return true;
-                }
-
-                let inner = is_descendant_of(handle, child, ui);
-                if inner {
-                    return true;
-                }
-            }
-            false
-        }
-
-        let mut root_widgets = Vec::new();
-        for &node in self.widgets.iter() {
-            let mut descendant = false;
-            for &other_node in self.widgets.iter() {
-                if is_descendant_of(node, other_node, ui) {
-                    descendant = true;
-                    break;
-                }
-            }
-            if !descendant {
-                root_widgets.push(node);
-            }
-        }
-        root_widgets
     }
 }

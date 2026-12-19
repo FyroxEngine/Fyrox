@@ -445,7 +445,7 @@ pub static BOLD_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                 ResourceKind::External,
                 Font::from_memory(
                     data.to_vec(),
-                    1024,
+                    Font::DEFAULT_PAGE_SIZE,
                     FontStyles::default(),
                     vec![Some(BUILT_IN_CJK.resource())],
                 )
@@ -471,7 +471,7 @@ pub static BUILT_IN_ITALIC: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                 ResourceKind::External,
                 Font::from_memory(
                     data.to_vec(),
-                    1024,
+                    Font::DEFAULT_PAGE_SIZE,
                     styles,
                     vec![Some(BUILT_IN_CJK.resource())],
                 )
@@ -497,7 +497,7 @@ pub static BUILT_IN_BOLD: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                 ResourceKind::External,
                 Font::from_memory(
                     data.to_vec(),
-                    1024,
+                    Font::DEFAULT_PAGE_SIZE,
                     styles,
                     vec![Some(BUILT_IN_CJK.resource())],
                 )
@@ -523,7 +523,7 @@ pub static BUILT_IN_FONT: LazyLock<BuiltInResource<Font>> = LazyLock::new(|| {
                 ResourceKind::External,
                 Font::from_memory(
                     data.to_vec(),
-                    1024,
+                    Font::DEFAULT_PAGE_SIZE,
                     styles,
                     vec![Some(BUILT_IN_CJK.resource())],
                 )
@@ -613,6 +613,8 @@ pub struct FontStyles {
 }
 
 impl Font {
+    pub const DEFAULT_PAGE_SIZE: usize = 512;
+
     /// The name of the font, if available.
     pub fn name(&self) -> Option<&str> {
         self.inner.as_ref().and_then(|f| f.name())
@@ -762,7 +764,7 @@ impl FontBuilder {
     /// Creates a default FontBuilder.
     pub fn new() -> Self {
         Self {
-            page_size: 1024,
+            page_size: Font::DEFAULT_PAGE_SIZE,
             bold: None,
             italic: None,
             bold_italic: None,

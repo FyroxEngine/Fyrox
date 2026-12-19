@@ -27,13 +27,13 @@ use crate::{
     core::{
         algebra::{Matrix3, Point2, Vector2},
         color::Color,
-        log::Log,
         math::{self, Rect, TriangleDefinition},
     },
     font::FontResource,
     formatted_text::FormattedText,
 };
 use bytemuck::{Pod, Zeroable};
+use fyrox_core::err;
 use fyrox_core::math::{OptionRect, round_to_step};
 use fyrox_material::MaterialResource;
 use fyrox_texture::TextureResource;
@@ -130,7 +130,7 @@ impl ClippingGeometry {
 pub struct Command {
     /// Clipping bounds, should be used for scissor-test. Screen-space.
     pub clip_bounds: Rect<f32>,
-    /// Total bounds of command's geometry. Local space.
+    /// Total bounds of command's geometry. Local space. Valid only when used with a gradient brush.
     pub bounds: Rect<f32>,
     /// Brush defines the visual appearance of rendered geometry.
     pub brush: Brush,
@@ -801,7 +801,7 @@ impl TransformStack {
         if let Some(top) = self.stack.pop() {
             self.transform = top;
         } else {
-            Log::err("TransformStack pop failure.")
+            err!("TransformStack pop failure.")
         }
     }
 }
@@ -1062,7 +1062,11 @@ impl DrawingContext {
     ) {
         if self.triangles_to_commit > 0 {
             let triangles = self.pending_range();
-            let bounds = self.bounds_of(triangles.clone());
+            let bounds = if brush.is_gradient() {
+                self.bounds_of(triangles.clone())
+            } else {
+                Default::default()
+            };
 
             let opacity = *self.opacity_stack.last().unwrap();
             self.render_data.command_buffer.push(Command {
@@ -1087,6 +1091,7 @@ impl DrawingContext {
         position: Vector2<f32>,
         material: &MaterialResource,
         formatted_text: &FormattedText,
+        style: &Option<StyleResource>,
     ) {
         #[inline(always)]
         fn draw(
@@ -1096,6 +1101,7 @@ impl DrawingContext {
             clip_bounds: Rect<f32>,
             position: Vector2<f32>,
             material: &MaterialResource,
+            style: &Option<StyleResource>,
         ) {
             let mut current_draw_values = None;
             for element in formatted_text.get_glyphs() {
@@ -1104,7 +1110,8 @@ impl DrawingContext {
                 {
                     continue;
                 }
-                let draw_values = formatted_text.get_glyph_draw_values(layer, element);
+                let font_size = formatted_text.font_size().get_or_default(style);
+                let draw_values = formatted_text.get_glyph_draw_values(layer, element, font_size);
                 if current_draw_values.is_none() {
                     current_draw_values = Some(draw_values)
                 } else if current_draw_values.as_ref() != Some(&draw_values) {
@@ -1175,6 +1182,7 @@ impl DrawingContext {
                 clip_bounds,
                 position,
                 material,
+                style,
             );
         }
 
@@ -1185,6 +1193,7 @@ impl DrawingContext {
             clip_bounds,
             position,
             material,
+            style,
         );
     }
 }

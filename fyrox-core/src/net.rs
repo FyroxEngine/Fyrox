@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::log::Log;
+use crate::err;
 use byteorder::{LittleEndian, WriteBytesExt};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -119,9 +119,9 @@ impl NetStream {
             let message = match bincode::deserialize::<M>(data) {
                 Ok(message) => Some(message),
                 Err(err) => {
-                    Log::err(format!(
+                    err!(
                         "Failed to parse a network message of {length} bytes long. Reason: {err:?}"
-                    ));
+                    );
 
                     None
                 }
@@ -155,9 +155,7 @@ impl NetStream {
                         // Retry
                     }
                     _ => {
-                        Log::err(format!(
-                            "An error occurred when reading data from socket: {err}"
-                        ));
+                        err!("An error occurred when reading data from socket: {err}");
 
                         self.rx_buffer.clear();
 

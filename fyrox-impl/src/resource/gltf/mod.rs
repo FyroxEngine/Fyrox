@@ -61,6 +61,7 @@ mod uri;
 
 use animation::import_animations;
 use fyrox_core::reflect::Reflect;
+use fyrox_core::{err, info};
 use fyrox_resource::untyped::ResourceKind;
 use material::*;
 pub use surface::SurfaceDataError;
@@ -461,30 +462,30 @@ fn import_meshes(
     }
     if cfg!(feature = "mesh_analysis") {
         if stats.repeated_index_count > 0 {
-            Log::err(format!(
+            err!(
                 "{}: Model has triangles with repeated vertices: {}",
                 path.to_string_lossy(),
                 stats.repeated_index_count
-            ));
+            );
         }
         let min_length = stats.min_edge_length();
         if min_length == 0.0 {
-            Log::err(format!(
+            err!(
                 "{}: Mesh has a triangle with a zero-length edge!",
                 path.to_string_lossy()
-            ));
+            );
         } else if min_length <= f32::EPSILON {
-            Log::err(format!(
+            err!(
                 "{}: Mesh has a triangle with edge length: {}",
                 path.to_string_lossy(),
                 min_length
-            ));
+            );
         } else {
-            Log::info(format!(
+            info!(
                 "{}: Smallest triangle edge: {}",
                 path.to_string_lossy(),
                 min_length
-            ));
+            );
         }
     }
     Ok(result)

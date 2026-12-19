@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::controller::SceneController;
 use crate::{
     command::{Command, CommandContext, CommandTrait, SetPropertyCommand, make_command},
     fyrox::{
@@ -25,23 +26,27 @@ use crate::{
             ResourceData, manager::ResourceManager, options::BaseImportOptions,
             untyped::UntypedResource,
         },
-        core::{SafeLock, futures::executor::block_on, log::Log, reflect::Reflect},
+        core::{futures::executor::block_on, log::Log, reflect::prelude::*},
         engine::Engine,
         gui::inspector::PropertyChanged,
         scene::SceneContainer,
     },
+    game_scene::{EntityInfo, SelectionContainer},
     message::MessageSender,
-    scene::{EntityInfo, SelectionContainer, controller::SceneController},
 };
+use fyrox::core::rwlock::RwLockSafeLock;
+use fyrox::core::some_or_continue;
 use std::{
     cell::{RefCell, RefMut},
     path::{Path, PathBuf},
     rc::Rc,
 };
 
-#[derive(Clone, Debug)]
-struct SelectedResource {
-    path: PathBuf,
+#[derive(Clone, Debug, Reflect)]
+#[reflect(type_uuid = "47664163-69b7-4102-b81c-a14b2d7f5717")]
+pub struct SelectedResource {
+    pub path: PathBuf,
+    #[reflect(hidden)]
     import_options: Option<Rc<RefCell<Box<dyn BaseImportOptions>>>>,
 }
 
@@ -97,13 +102,12 @@ fn load_import_options_or_default(
     resource_manager: &ResourceManager,
 ) -> Option<Box<dyn BaseImportOptions>> {
     if let Some(extension) = resource_path.extension() {
-        let rm_state = resource_manager.state();
-        let loaders = rm_state.loaders.safe_lock();
+        let loaders = resource_manager.loaders.safe_read();
         for loader in loaders.iter() {
             if loader.supports_extension(&extension.to_string_lossy()) {
                 return if let Some(import_options) = block_on(loader.try_load_import_settings(
                     resource_path.to_owned(),
-                    rm_state.resource_io.clone(),
+                    resource_manager.resource_io.clone(),
                 )) {
                     Some(import_options)
                 } else {
@@ -164,16 +168,21 @@ impl SelectionContainer for AssetSelection {
         _scenes: &SceneContainer,
         callback: &mut dyn FnMut(EntityInfo),
     ) {
-        if let Some(resource) = self.resources.first() {
-            if let Some(options) = resource.import_options.as_ref() {
+        if let Some(selected_resource) = self.resources.first() {
+            if let Some(options) = selected_resource.import_options.as_ref() {
                 let options = options.borrow();
-                callback(EntityInfo::with_no_parent(&**options as &dyn Reflect))
-            } else if let Ok(resource) =
-                block_on(self.resource_manager.request_untyped(&resource.path))
-            {
+                callback(EntityInfo::with_no_parent(
+                    &**options as &dyn Reflect,
+                    selected_resource,
+                ))
+            } else if let Ok(resource) = block_on(
+                self.resource_manager
+                    .request_untyped(&selected_resource.path),
+            ) {
                 let guard = resource.lock();
                 if let Some(data) = guard.state.data_ref() {
                     callback(EntityInfo {
+                        selection_entity: selected_resource,
                         entity: &*data.0 as &dyn Reflect,
                         has_inheritance_parent: false,
                         read_only: self.resource_manager.is_built_in_resource(&resource),
@@ -242,56 +251,58 @@ impl SelectionContainer for AssetSelection {
     }
 
     fn paste_property(&mut self, path: &str, value: &dyn Reflect, sender: &MessageSender) {
-        let group = self
-            .resources
-            .iter()
-            .filter_map(|selected_resource| {
-                let value = value.try_clone_box()?;
+        let mut group = Vec::new();
 
-                if let Some(import_options) = selected_resource.import_options.as_ref().cloned() {
-                    return Some(Command::new(SetPropertyCommand::new(
-                        path.to_string(),
-                        value,
-                        move |_| {
-                            let mut options = import_options.borrow_mut();
-                            let options = &mut **options as &mut dyn Reflect;
-                            // SAFETY: This is safe, because the closure owns its own copy of
-                            // import_options, and the entity getter is used only once per
-                            // do/undo/redo calls.
-                            unsafe {
-                                Some(std::mem::transmute::<
-                                    &'_ mut dyn Reflect,
-                                    &'static mut dyn Reflect,
-                                >(options))
-                            }
-                        },
-                    )));
-                } else if let Ok(resource) = block_on(
-                    self.resource_manager
-                        .request_untyped(&selected_resource.path),
-                ) && !self.resource_manager.is_built_in_resource(&resource)
-                {
-                    return Some(Command::new(SetPropertyCommand::new(
-                        path.to_string(),
-                        value,
-                        move |_| {
-                            let mut guard = resource.lock();
-                            let data = guard.state.data_mut()?.inner_mut();
-                            // SAFETY: This is safe, because the closure owns its own copy of
-                            // resource strong ref, and the entity getter is used only once per
-                            // do/undo/redo calls.
-                            unsafe {
-                                Some(std::mem::transmute::<
-                                    &'_ mut dyn ResourceData,
-                                    &'static mut dyn ResourceData,
-                                >(data))
-                            }
-                        },
-                    )));
-                }
-                None
-            })
-            .collect::<Vec<_>>();
+        for selected_resource in self.resources.iter() {
+            let value = some_or_continue!(value.try_clone_box());
+
+            if let Some(import_options) = selected_resource.import_options.as_ref().cloned() {
+                group.push(Command::new(SetPropertyCommand::new(
+                    path.to_string(),
+                    value,
+                    move |_| {
+                        let mut options = import_options.borrow_mut();
+                        let options = &mut **options as &mut dyn Reflect;
+                        // SAFETY: This is safe, because the closure owns its own copy of
+                        // import_options, and the entity getter is used only once per
+                        // do/undo/redo calls.
+                        unsafe {
+                            Some(std::mem::transmute::<
+                                &'_ mut dyn Reflect,
+                                &'static mut dyn Reflect,
+                            >(options))
+                        }
+                    },
+                )));
+            } else if let Ok(resource) = block_on(
+                self.resource_manager
+                    .request_untyped(&selected_resource.path),
+            ) && !self.resource_manager.is_built_in_resource(&resource)
+            {
+                let resource2 = resource.clone();
+                group.push(Command::new(SetPropertyCommand::new(
+                    path.to_string(),
+                    value,
+                    move |_| {
+                        let mut guard = resource.lock();
+                        let data = guard.state.data_mut()?.inner_mut();
+                        // SAFETY: This is safe, because the closure owns its own copy of
+                        // resource strong ref, and the entity getter is used only once per
+                        // do/undo/redo calls.
+                        unsafe {
+                            Some(std::mem::transmute::<
+                                &'_ mut dyn ResourceData,
+                                &'static mut dyn ResourceData,
+                            >(data))
+                        }
+                    },
+                )));
+                group.push(Command::new(SaveResourceCommand {
+                    resource: resource2,
+                    path: selected_resource.path.clone(),
+                }));
+            }
+        }
 
         sender.do_command_group(group);
     }

@@ -25,7 +25,7 @@ use crate::{
             manager::ResourceManager,
             untyped::{ResourceKind, UntypedResource},
         },
-        core::{SafeLock, log::Log, make_pretty_type_name, pool::Handle},
+        core::{log::Log, make_pretty_type_name, pool::Handle},
         engine::Engine,
         gui::{
             BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
@@ -43,6 +43,8 @@ use crate::{
     },
     message::MessageSender,
 };
+use fyrox::core::err;
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::core::uuid::Uuid;
 use fyrox::gui::button::Button;
 use fyrox::gui::list_view::ListView;
@@ -63,11 +65,10 @@ pub struct ResourceCreator {
 
 impl ResourceCreator {
     pub fn new(ctx: &mut BuildContext, resource_manager: &ResourceManager) -> Self {
-        let rm_state = resource_manager.state();
-        let mut constructors = rm_state.constructors_container.map.safe_lock();
+        let constructors = resource_manager.constructors_container.map.safe_read();
         let mut items = Vec::new();
         let mut supported_resource_data_uuids = Vec::new();
-        for (uuid, constructor) in constructors.iter_mut() {
+        for (uuid, constructor) in constructors.iter() {
             let instance = (constructor.callback)();
             if instance.can_be_saved() {
                 supported_resource_data_uuids.push(*uuid);
@@ -193,12 +194,11 @@ impl ResourceCreator {
                 .send(self.ok, WidgetMessage::Enabled(true));
 
             // Propose extension for the resource.
-            let resource_manager_state = engine.resource_manager.state();
             if let Some(data_type_uuid) = self
                 .supported_resource_data_uuids
                 .get(self.selected.unwrap_or_default())
             {
-                let loaders = resource_manager_state.loaders.safe_lock();
+                let loaders = engine.resource_manager.loaders.safe_write();
                 if let Some(loader) = loaders
                     .iter()
                     .find(|loader| &loader.data_type_uuid() == data_type_uuid)
@@ -217,16 +217,16 @@ impl ResourceCreator {
             }
         } else if let Some(ButtonMessage::Click) = message.data() {
             if message.destination() == self.ok {
-                let resource_manager_state = engine.resource_manager.state();
-                let mut constructors = resource_manager_state
+                let constructors = engine
+                    .resource_manager
                     .constructors_container
                     .map
-                    .safe_lock();
+                    .safe_read();
 
                 if let Some(mut instance) = self
                     .supported_resource_data_uuids
                     .get(self.selected.unwrap_or_default())
-                    .and_then(|uuid| constructors.get_mut(uuid))
+                    .and_then(|uuid| constructors.get(uuid))
                     .map(|c| c.create_instance())
                 {
                     let path = base_path.join(&self.name_str);
@@ -239,7 +239,6 @@ impl ResourceCreator {
                             );
 
                             drop(constructors);
-                            drop(resource_manager_state);
 
                             Log::verify(engine.resource_manager.register(resource, path));
 
@@ -247,7 +246,7 @@ impl ResourceCreator {
 
                             asset_added = true;
                         }
-                        Err(e) => Log::err(format!("Unable to create a resource. Reason: {e:?}")),
+                        Err(e) => err!("Unable to create a resource. Reason: {e:?}"),
                     }
                 }
             }

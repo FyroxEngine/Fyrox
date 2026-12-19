@@ -506,8 +506,9 @@ impl Control for Tree {
                             // trees inside trees (this is insane, but possible) because we're searching
                             // up on visual tree and don't care about search bounds, ideally we should
                             // stop search if we're found TreeRoot.
-                            let parent_tree =
-                                self.find_by_criteria_up(ui, |n| n.cast::<Tree>().is_some());
+                            let parent_tree = self.find_by_criteria_up(ui, |n| {
+                                n.self_or_field_ref::<Tree>().is_some()
+                            });
                             if parent_tree.is_some() {
                                 ui.send(
                                     parent_tree,

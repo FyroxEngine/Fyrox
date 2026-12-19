@@ -75,6 +75,10 @@ use crate::{
             },
         },
     },
+    game_scene::commands::material::{
+        SetMaterialBindingCommand, SetMaterialPropertyGroupPropertyValueCommand,
+        SetMaterialShaderCommand,
+    },
     message::MessageSender,
     plugin::EditorPlugin,
     plugins::{
@@ -85,10 +89,6 @@ use crate::{
         material::editor::MaterialPropertyEditorDefinition,
     },
     preview::PreviewPanel,
-    scene::commands::material::{
-        SetMaterialBindingCommand, SetMaterialPropertyGroupPropertyValueCommand,
-        SetMaterialShaderCommand,
-    },
 };
 use fyrox::gui::dock::DockingManager;
 use fyrox::gui::stack_panel::StackPanel;
@@ -401,7 +401,7 @@ impl MaterialEditor {
         if let Some(material) = self.material.clone() {
             let material_name = engine
                 .resource_manager
-                .resource_path(&material)
+                .resource_path(material.as_ref())
                 .unwrap_or(PathBuf::from("Embedded"))
                 .to_string_lossy()
                 .to_string();
@@ -756,12 +756,7 @@ impl EditorPlugin for MaterialPlugin {
                 sender: Mutex::new(editor.message_sender.clone()),
             });
         let (sender, receiver) = std::sync::mpsc::channel();
-        editor
-            .engine
-            .resource_manager
-            .state()
-            .event_broadcaster
-            .add(sender);
+        editor.engine.resource_manager.event_broadcaster.add(sender);
         self.receiver = Some(receiver);
         editor
             .property_editors
@@ -807,8 +802,12 @@ impl EditorPlugin for MaterialPlugin {
     }
 
     fn on_message(&mut self, message: &Message, editor: &mut Editor) {
-        let Message::OpenMaterialEditor(material) = message else {
-            return;
+        let material = match message {
+            Message::OpenMaterialEditorFromPath(path) => {
+                some_or_return!(editor.engine.resource_manager.try_request(path))
+            }
+            Message::OpenMaterialEditor(material) => material.clone(),
+            _ => return,
         };
 
         let engine = &mut editor.engine;

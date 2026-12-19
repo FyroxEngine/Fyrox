@@ -27,7 +27,7 @@ use crate::{
     fyrox::{
         asset::{Resource, TypedResourceData, manager::ResourceManager, untyped::UntypedResource},
         core::{
-            PhantomDataSendSync, SafeLock,
+            PhantomDataSendSync,
             log::Log,
             pool::{Handle, HandlesVecExtension},
             reflect::prelude::*,
@@ -61,6 +61,7 @@ use crate::{
         },
     },
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use fyrox::gui::style::Style;
 use fyrox::gui::style::resource::StyleResourceExt;
 use rust_fuzzy_search::fuzzy_compare;
@@ -71,6 +72,8 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc::Sender,
 };
+
+pub const ASSET_SELECTOR_ITEM: Uuid = uuid!("e049f00a-de76-42be-9dfe-576d59c98f32");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssetSelectorMessage {
@@ -108,7 +111,7 @@ impl Control for Item {
                 color,
             }) = message.data()
         {
-            ui.send(self.image, ImageMessage::Texture(texture.clone()));
+            ui.send(self.image, ImageMessage::Texture(texture.clone().into()));
             ui.send(self.image, ImageMessage::Flip(*flip_y));
             ui.send(
                 self.image,
@@ -206,6 +209,7 @@ impl ItemBuilder {
         let item = Item {
             widget: self
                 .widget_builder
+                .with_id(ASSET_SELECTOR_ITEM)
                 .with_need_update(true)
                 .with_child(
                     DecoratorBuilder::new(
@@ -287,9 +291,8 @@ impl<'a> AssetSelectorBuilder<'a> {
         resource_manager: ResourceManager,
         ctx: &mut BuildContext,
     ) -> Handle<AssetSelector> {
-        let state = resource_manager.state();
-        let loaders = state.loaders.safe_lock();
-        let registry = state.resource_registry.safe_lock();
+        let loaders = resource_manager.loaders.safe_read();
+        let registry = resource_manager.resource_registry.safe_read();
 
         let mut supported_resource_paths = loaders
             .iter()
@@ -317,21 +320,27 @@ impl<'a> AssetSelectorBuilder<'a> {
             .flatten()
             .collect::<Vec<_>>();
 
-        supported_resource_paths.extend(state.built_in_resources.values().filter_map(|res| {
-            let resource_state = res.resource.lock();
-            if self.asset_types.contains(
-                &resource_state
-                    .state
-                    .data_ref()?
-                    .inner_ref()
-                    .type_info_ref()
-                    .type_uuid,
-            ) {
-                Some(res.id.clone())
-            } else {
-                None
-            }
-        }));
+        supported_resource_paths.extend(
+            resource_manager
+                .built_in_resources
+                .inner()
+                .values()
+                .filter_map(|res| {
+                    let resource_state = res.resource.lock();
+                    if self.asset_types.contains(
+                        &resource_state
+                            .state
+                            .data_ref()?
+                            .inner_ref()
+                            .type_info_ref()
+                            .type_uuid,
+                    ) {
+                        Some(res.id.clone())
+                    } else {
+                        None
+                    }
+                }),
+        );
 
         supported_resource_paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
 
@@ -395,6 +404,11 @@ pub struct AssetSelectorWindow {
     cancel: Handle<Button>,
     selected_resource: Option<UntypedResource>,
     search_bar: Handle<SearchBar>,
+}
+
+impl AssetSelectorWindow {
+    pub const WINDOW_ID: Uuid = uuid!("9d4023bd-55f2-42e8-a09f-39b9fb855afc");
+    pub const OK_ID: Uuid = uuid!("f003a3b4-6541-42ab-9b50-5b80f3473920");
 }
 
 impl Deref for AssetSelectorWindow {
@@ -506,6 +520,7 @@ impl<'a> AssetSelectorWindowBuilder<'a> {
                 .with_child({
                     ok = ButtonBuilder::new(
                         WidgetBuilder::new()
+                            .with_id(AssetSelectorWindow::OK_ID)
                             .with_width(100.0)
                             .with_height(22.0)
                             .with_margin(Thickness::uniform(1.0))
@@ -562,14 +577,19 @@ impl<'a> AssetSelectorWindowBuilder<'a> {
         ui: &mut UserInterface,
     ) -> Handle<AssetSelectorWindow> {
         let selector = AssetSelectorWindowBuilder::new(
-            WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(400.0))
-                .with_title(WindowTitle::text("Select a Resource"))
-                .with_remove_on_close(true)
-                .open(false),
+            WindowBuilder::new(
+                WidgetBuilder::new()
+                    .with_id(AssetSelectorWindow::WINDOW_ID)
+                    .with_width(300.0)
+                    .with_height(400.0),
+            )
+            .with_title(WindowTitle::text("Select a Resource"))
+            .with_remove_on_close(true)
+            .open(false),
         )
         .with_selected_asset_path(
             resource
-                .and_then(|resource| resource_manager.resource_path(resource))
+                .and_then(|resource| resource_manager.resource_path(resource.as_ref()))
                 .unwrap_or_default()
                 .into(),
         )

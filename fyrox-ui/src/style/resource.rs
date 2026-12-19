@@ -23,9 +23,8 @@
 use crate::style::{IntoPrimitive, Style, StyleProperty, StyledProperty};
 use fyrox_core::visitor::error::VisitError;
 use fyrox_core::{
-    ImmutableString,
+    ImmutableString, err,
     io::FileError,
-    log::Log,
     reflect::prelude::*,
     visitor::{Visitor, prelude::*},
 };
@@ -165,7 +164,7 @@ impl StyleResourceExt for StyleResource {
         if let Some(data) = state.data() {
             data.set(name, property);
         } else {
-            Log::err("Unable to set style property, because the resource is invalid!")
+            err!("Unable to set style property, because the resource is invalid!")
         }
     }
 
@@ -177,7 +176,7 @@ impl StyleResourceExt for StyleResource {
         if let Some(data) = state.data_ref() {
             data.get(name)
         } else {
-            Log::err("Unable to get style property, because the resource is invalid!");
+            err!("Unable to get style property, because the resource is invalid!");
             None
         }
     }
@@ -190,7 +189,7 @@ impl StyleResourceExt for StyleResource {
         if let Some(data) = state.data_ref() {
             data.get_or(name, default)
         } else {
-            Log::err("Unable to get style property, because the resource is invalid!");
+            err!("Unable to get style property, because the resource is invalid!");
             default
         }
     }
@@ -204,7 +203,7 @@ impl StyleResourceExt for StyleResource {
         if let Some(data) = state.data_ref() {
             data.get_or_default(name)
         } else {
-            Log::err("Unable to get style property, because the resource is invalid!");
+            err!("Unable to get style property, because the resource is invalid!");
             P::default()
         }
     }
@@ -218,7 +217,7 @@ impl StyleResourceExt for StyleResource {
         if let Some(data) = state.data_ref() {
             data.property(name)
         } else {
-            Log::err("Unable to get style property, because the resource is invalid!");
+            err!("Unable to get style property, because the resource is invalid!");
             Default::default()
         }
     }

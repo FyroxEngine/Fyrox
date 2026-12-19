@@ -24,7 +24,7 @@ pub mod character;
 
 use crate::{
     core::{
-        BiDirHashMap, SafeLock,
+        BiDirHashMap, MutexSafeLock,
         algebra::{
             Isometry3, Matrix4, Point3, Translation, Translation3, UnitQuaternion, UnitVector3,
             Vector2, Vector3,

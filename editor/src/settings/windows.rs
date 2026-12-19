@@ -19,23 +19,61 @@
 // SOFTWARE.
 
 use crate::fyrox::{
+    core::visitor::prelude::*,
     core::{algebra::Vector2, reflect::prelude::*},
     gui::dock::config::DockingManagerLayoutDescriptor,
 };
-use serde::{Deserialize, Serialize};
+use fyrox::gui::dock::config::TileDescriptor;
 
-#[derive(Deserialize, Serialize, PartialEq, Debug, Clone, Reflect)]
+#[derive(Visit, PartialEq, Debug, Clone, Reflect)]
 #[reflect(type_uuid = "80cc6a63-e128-4a74-8c79-987ee5fee6e2")]
 pub struct WindowsSettings {
-    #[serde(default)]
     pub window_position: Vector2<f32>,
-    #[serde(default)]
     pub window_size: Vector2<f32>,
-    #[serde(default)]
     pub window_maximized: bool,
-    #[serde(default)]
     #[reflect(hidden)]
-    pub layout: Option<DockingManagerLayoutDescriptor>,
+    pub layout: DockingManagerLayoutDescriptor,
+}
+
+impl WindowsSettings {
+    pub const WORLD_VIEWER_TILE: &'static str = "WorldViewerWindow";
+    pub const SCENE_VIEWER_TILE: &'static str = "SceneViewerWindow";
+    pub const INSPECTOR_TILE: &'static str = "InspectorWindow";
+    pub const ASSET_BROWSER_TILE: &'static str = "AssetBrowserWindow";
+    pub const COMMAND_STACK_TILE: &'static str = "CommandStackWindow";
+    pub const LOG_TILE: &'static str = "LogWindow";
+    pub const AUDIO_TILE: &'static str = "AudioWindow";
+
+    pub fn default_layout() -> DockingManagerLayoutDescriptor {
+        DockingManagerLayoutDescriptor {
+            floating_windows: vec![],
+            root_tile_descriptor: Some(TileDescriptor::new_vertical_tiles(
+                0.75,
+                TileDescriptor::new_horizontal_tiles(
+                    0.25,
+                    TileDescriptor::new_window(Self::WORLD_VIEWER_TILE),
+                    TileDescriptor::new_horizontal_tiles(
+                        0.66,
+                        TileDescriptor::new_window(Self::SCENE_VIEWER_TILE),
+                        TileDescriptor::new_window(Self::INSPECTOR_TILE),
+                    ),
+                ),
+                TileDescriptor::new_horizontal_tiles(
+                    0.66,
+                    TileDescriptor::new_horizontal_tiles(
+                        0.8,
+                        TileDescriptor::new_window(Self::ASSET_BROWSER_TILE),
+                        TileDescriptor::new_window(Self::COMMAND_STACK_TILE),
+                    ),
+                    TileDescriptor::new_horizontal_tiles(
+                        0.5,
+                        TileDescriptor::new_window(Self::LOG_TILE),
+                        TileDescriptor::new_window(Self::AUDIO_TILE),
+                    ),
+                ),
+            )),
+        }
+    }
 }
 
 impl Default for WindowsSettings {
@@ -44,7 +82,7 @@ impl Default for WindowsSettings {
             window_position: Vector2::new(0.0, 0.0),
             window_size: Vector2::new(1024.0, 768.0),
             window_maximized: true,
-            layout: None,
+            layout: Self::default_layout(),
         }
     }
 }

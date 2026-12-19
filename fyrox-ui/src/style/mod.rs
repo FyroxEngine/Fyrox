@@ -33,7 +33,7 @@ use crate::{
     check_box::CheckBox,
     core::{ImmutableString, color::Color, reflect::prelude::*, visitor::prelude::*},
     dropdown_list::DropdownList,
-    style::resource::{StyleResource, StyleResourceError, StyleResourceExt},
+    style::resource::{StyleResource, StyleResourceError},
     toggle::ToggleButton,
 };
 use fyrox_resource::untyped::ResourceKind;
@@ -42,20 +42,19 @@ use fyrox_resource::{
     manager::{BuiltInResource, ResourceManager},
 };
 use fyrox_texture::TextureResource;
+use std::ops::{Deref, DerefMut};
+use std::str::FromStr;
 use std::{
     any::{Any, TypeId},
     sync::LazyLock,
 };
-use std::{
-    ops::{Deref, DerefMut},
-    path::Path,
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 use strum_macros::{AsRefStr, EnumString, VariantNames};
 
 /// A set of potential values for styled properties.
 #[derive(Visit, PartialEq, Reflect, Debug, Clone, AsRefStr, EnumString, VariantNames)]
 #[reflect(type_uuid = "85b8c1e4-03a2-4a28-acb4-1850d1a29227")]
+#[visit(optional)]
 pub enum StyleProperty {
     /// A numeric property.
     Number(f32),
@@ -67,7 +66,7 @@ pub enum StyleProperty {
     Brush(Brush),
     /// A texture property. Could be used together with [`crate::image::Image`] widget or [`crate::nine_patch::NinePatch`]
     /// widget.
-    Texture(TextureResource),
+    Texture(Option<TextureResource>),
 }
 
 impl Default for StyleProperty {
@@ -120,7 +119,7 @@ impl_casts!(f32 => Number);
 impl_casts!(Thickness => Thickness);
 impl_casts!(Color => Color);
 impl_casts!(Brush => Brush);
-impl_casts!(TextureResource => Texture);
+impl_casts!(Option<TextureResource> => Texture);
 
 /// Default style of the library.
 pub static DEFAULT_STYLE: LazyLock<BuiltInResource<Style>> = LazyLock::new(|| {
@@ -146,94 +145,192 @@ pub static LIGHT_STYLE: LazyLock<BuiltInResource<Style>> = LazyLock::new(|| {
     )
 });
 
-/// A property, that can bind its value to a style. Why can't we just fetch the actual value from
-/// the style and why do we need to store the value as well? The answer is flexibility. In this
-/// approach, style becomes not necessary and the value can be hardcoded. Also, the values of such
-/// properties can be updated individually.
-#[derive(Clone, Debug, Reflect, Default)]
+/// Name of a property in a style table.
+#[derive(Clone, Debug, Default, PartialEq, Hash, Reflect)]
+#[reflect(type_uuid = "c4aed405-4999-4381-bd74-2fd08eec2785")]
+pub struct StyledPropertyName(pub ImmutableString);
+
+impl Visit for StyledPropertyName {
+    fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
+        self.0.visit(name, visitor)
+    }
+}
+
+impl Deref for StyledPropertyName {
+    type Target = ImmutableString;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for StyledPropertyName {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+/// A property, that can be bound to a style table. There are two kinds of styled properties:
+///
+/// 1) [`StyledProperty::External`] - the value of the property is stored in a style table and can be fetched
+/// by a certain name. This kind of property forces the UI system to fetch the actual value from a
+/// style resource. Style resource is stored in a widget in which the property is located. External
+/// properties are a bit slower than the direct ones (see below), but that's the price of flexibility.
+/// 2) [`StyledProperty::Value`] - the value of the property itself.
+///
+/// To get the value of the property, use [`Self::get`] or [`Self::get_or_default`] methods. See their
+/// documentation for more info.
+#[derive(Clone, Debug, Reflect, AsRefStr, VariantNames)]
 #[reflect(
     bounds = "T: Reflect + Clone + PartialEq",
     type_uuid = "71e84137-2832-42a1-bcb5-f8ee95784997"
 )]
-pub struct StyledProperty<T> {
-    /// Property value.
-    pub property: T,
-    /// Name of the property in a style table.
-    #[reflect(read_only, display_name = "Property Name")]
-    pub name: ImmutableString,
+pub enum StyledProperty<T> {
+    /// A value stored in a style table with the specified name.
+    External {
+        /// Name of the property in a style table.
+        #[reflect(display_name = "Property Name")]
+        name: StyledPropertyName,
+    },
+    /// The value itself, not bound to a style table.
+    Value(T),
+}
+
+// TODO: Replace this with derived impl in Fyrox 2.0 and remove backward compatibility.
+impl<T> Visit for StyledProperty<T>
+where
+    T: Visit + Default,
+{
+    fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
+        // Backward compatibility.
+        if visitor.is_reading() {
+            let mut value = T::default();
+            if value.visit(name, visitor).is_ok() {
+                *self = Self::Value(value);
+                return Ok(());
+            }
+        }
+
+        fn id<T>(me: &StyledProperty<T>) -> u32
+        where
+            T: Visit + Default,
+        {
+            match me {
+                StyledProperty::External { .. } => 0u32,
+                StyledProperty::Value(_) => 1u32,
+            }
+        }
+        fn from_id<T>(id: u32) -> Result<StyledProperty<T>, String>
+        where
+            T: Visit + Default,
+        {
+            match id {
+                0u32 => Ok(StyledProperty::External {
+                    name: Default::default(),
+                }),
+                1u32 => Ok(StyledProperty::Value(Default::default())),
+                _ => Err(format!(
+                    "Unknown ID for type `{0}`: `{1}`",
+                    "StyledProperty", id
+                )),
+            }
+        }
+
+        let mut region = visitor.enter_region(name)?;
+
+        let mut id = id(self);
+        id.visit("Id", &mut region)?;
+
+        if region.is_reading() {
+            *self = from_id(id)?;
+        }
+        match self {
+            StyledProperty::External { name } => {
+                name.visit("Name", &mut region)?;
+            }
+            StyledProperty::Value(f0) => {
+                f0.visit("0", &mut region)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<T: Default> FromStr for StyledProperty<T> {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "External" => Ok(Self::External {
+                name: Default::default(),
+            }),
+            "Value" => Ok(Self::Value(T::default())),
+            _ => Err(()),
+        }
+    }
+}
+
+impl<T: Default> Default for StyledProperty<T> {
+    fn default() -> Self {
+        Self::Value(T::default())
+    }
 }
 
 impl<T> From<T> for StyledProperty<T> {
-    fn from(property: T) -> Self {
-        Self {
-            property,
-            name: Default::default(),
-        }
+    fn from(value: T) -> Self {
+        Self::Value(value)
     }
 }
 
 impl<T: PartialEq> PartialEq for StyledProperty<T> {
     fn eq(&self, other: &Self) -> bool {
-        self.property == other.property
+        match (self, other) {
+            (Self::Value(a), Self::Value(b)) => a.eq(b),
+            (Self::External { name: name_a }, Self::External { name: name_b }) => name_a == name_b,
+            _ => false,
+        }
     }
 }
 
 impl<T> StyledProperty<T> {
-    /// Creates a new styled property with the given value and the name.
-    pub fn new(property: T, name: impl Into<ImmutableString>) -> Self {
-        Self {
-            property,
-            name: name.into(),
+    /// Creates a new styled property with the given value.
+    pub fn new_value(property: T) -> Self {
+        Self::Value(property)
+    }
+
+    /// Creates a new styled property whose value is stored in a style.
+    pub fn new_external(name: impl Into<ImmutableString>) -> Self {
+        Self::External {
+            name: StyledPropertyName(name.into()),
         }
     }
 
-    /// Tries to sync the property value with its respective value in the given style. This method
-    /// will fail if the given style does not contain the property.
-    pub fn update(&mut self, style: &StyleResource)
+    /// Tries to fetch the value of this property. `style` arg is mandatory for [`Self::External`]
+    /// properties to be correctly resolved. See [`Style::get`] documentation for more info.
+    pub fn get(&self, style: &Option<StyleResource>) -> Option<T>
     where
+        T: Clone,
         StyleProperty: IntoPrimitive<T>,
     {
-        if let Some(property) = style.get(self.name.clone()) {
-            self.property = property;
+        match self {
+            StyledProperty::External { name } => match style {
+                Some(style_resource) => {
+                    let style_data = style_resource.data_ref();
+                    style_data.as_loaded_ref()?.get(name.0.clone())
+                }
+                None => DEFAULT_STYLE.resource.data_ref().get(name.0.clone()),
+            },
+            StyledProperty::Value(value) => Some(value.clone()),
         }
     }
 
-    fn visit_new(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult
+    /// Same as [`Self::get`], but returns default value if there's no value set for the property.
+    pub fn get_or_default(&self, style: &Option<StyleResource>) -> T
     where
-        T: Visit,
+        T: Default + Clone,
+        StyleProperty: IntoPrimitive<T>,
     {
-        let mut region = visitor.enter_region(name)?;
-        self.property.visit("Property", &mut region)?;
-        self.name.visit("Name", &mut region)?;
-        Ok(())
-    }
-}
-
-impl<T> Deref for StyledProperty<T> {
-    type Target = T;
-
-    fn deref(&self) -> &Self::Target {
-        &self.property
-    }
-}
-
-impl<T> DerefMut for StyledProperty<T> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.property
-    }
-}
-
-impl<T: Visit> Visit for StyledProperty<T> {
-    fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
-        // Backward compatibility with old version.
-        if visitor.is_reading() {
-            if self.property.visit(name, visitor).is_err() {
-                self.visit_new(name, visitor)?;
-            }
-        } else {
-            self.visit_new(name, visitor)?;
-        }
-        Ok(())
+        self.get(style).unwrap_or_default()
     }
 }
 
@@ -316,8 +413,15 @@ pub struct StylePropertyContainer {
 ///     ui.set_style(StyleResource::new_embedded(style));
 /// }
 /// ```
+///
+/// ## Limitations
+///
+/// Style cannot change widget's hierarchy nor add or remove widgets, use prefabs to do that instead.
+/// Style can be used only to change properties of widgets in a visual tree. The set of property types
+/// is limited to those that listed in [`StyleProperty`].
 #[derive(Visit, PartialEq, Reflect, Clone, Default, Debug)]
 #[reflect(type_uuid = "38a63b49-d765-4c01-8fb5-202cc43d607e")]
+#[visit(post_visit_method = "on_visited")]
 pub struct Style {
     parent: Option<StyleResource>,
     properties: Vec<StylePropertyContainer>,
@@ -376,6 +480,16 @@ impl Style {
     pub const BRUSH_CANCEL_PRESSED: &'static str = "Global.Brush.Cancel.Pressed";
     /// The name of the hover state brush of the `cancel` context action.
     pub const BRUSH_CANCEL_HOVER: &'static str = "Global.Brush.Cancel.Hover";
+
+    fn on_visited(&mut self, visitor: &mut Visitor) {
+        if visitor.is_reading() {
+            self.sort();
+        }
+    }
+
+    fn sort(&mut self) {
+        self.properties.sort_by_key(|a| a.name.cached_hash())
+    }
 
     fn base_style() -> Style {
         let mut style = Self::default();
@@ -591,8 +705,10 @@ impl Style {
     /// try to search in the parent style (the search is recursive).
     pub fn get_raw(&self, name: impl Into<ImmutableString>) -> Option<StyleProperty> {
         let name = name.into();
-        let index = self.index_of(&name)?;
-        if let Some(container) = self.properties.get(index) {
+        if let Some(container) = self
+            .index_of(&name)
+            .and_then(|index| self.properties.get(index))
+        {
             return Some(container.value.clone());
         } else if let Some(parent) = self.parent.as_ref() {
             let state = parent.state();
@@ -616,7 +732,7 @@ impl Style {
 
     /// Tries to fetch a property with the given name. If the property is not found, this method will
     /// try to search in the parent style (the search is recursive). If there's no such property at
-    /// all, this method will return its default value (define by [`Default`] trait).
+    /// all, this method will return its default value (defined by [`Default`] trait implementation).
     pub fn get_or_default<P>(&self, name: impl Into<ImmutableString>) -> P
     where
         P: Default,
@@ -642,8 +758,7 @@ impl Style {
         P: Default,
         StyleProperty: IntoPrimitive<P>,
     {
-        let name = name.into();
-        StyledProperty::new(self.get_or_default(name.clone()), name)
+        StyledProperty::new_external(name)
     }
 
     /// Tries to load a style from the given path.
@@ -686,21 +801,73 @@ impl Style {
 #[cfg(test)]
 mod test {
     use crate::brush::Brush;
-    use crate::style::Style;
+    use crate::style::resource::StyleResource;
+    use crate::style::{Style, StyledProperty};
     use fyrox_core::ImmutableString;
     use fyrox_core::color::Color;
 
-    #[test]
-    fn test_style() {
+    fn make_test_style() -> Style {
         let mut style = Style::default();
         style
             .set("A", 0.2f32)
             .set("D", 0.1f32)
             .set("B", Brush::Solid(Color::WHITE))
             .set("C", Brush::Solid(Color::WHITE));
+        style
+    }
+
+    fn make_test_style_resource() -> StyleResource {
+        StyleResource::new_embedded(make_test_style())
+    }
+
+    #[test]
+    fn test_style() {
+        let style = make_test_style();
         assert_eq!(style.index_of(&ImmutableString::new("A")), Some(3));
         assert_eq!(style.index_of(&ImmutableString::new("B")), Some(2));
         assert_eq!(style.index_of(&ImmutableString::new("C")), Some(1));
         assert_eq!(style.index_of(&ImmutableString::new("D")), Some(0));
+    }
+
+    #[test]
+    fn test_cascaded_styles() {
+        let mut parent_style = Style::default();
+        parent_style.set("A", 0.2f32);
+        assert_eq!(parent_style.get_or_default::<f32>("A"), 0.2f32);
+        let parent_style = StyleResource::new_embedded(parent_style);
+
+        let mut child_style = Style::default();
+        child_style.set("B", 0.1f32);
+        assert_eq!(child_style.get_or_default::<f32>("B"), 0.1f32);
+        child_style.parent = Some(parent_style);
+
+        assert_eq!(child_style.get_or_default::<f32>("A"), 0.2f32);
+        assert_eq!(child_style.get_or_default::<f32>("B"), 0.1f32);
+
+        // Override A in child style.
+        child_style.set("A", 123.321f32);
+        assert_eq!(child_style.get_or_default::<f32>("A"), 123.321f32);
+    }
+
+    #[test]
+    fn test_styled_property() {
+        let style = Some(make_test_style_resource());
+        let styled_prop = StyledProperty::<f32>::new_external("A");
+        assert_eq!(styled_prop.get_or_default(&style), 0.2f32);
+        let styled_prop = StyledProperty::<f32>::new_external("D");
+        assert_eq!(styled_prop.get_or_default(&style), 0.1f32);
+        let styled_prop = StyledProperty::<Brush>::new_external("B");
+        assert_eq!(
+            styled_prop.get_or_default(&style),
+            Brush::Solid(Color::WHITE)
+        );
+        let styled_prop = StyledProperty::<Brush>::new_external("C");
+        assert_eq!(
+            styled_prop.get_or_default(&style),
+            Brush::Solid(Color::WHITE)
+        );
+        let styled_prop = StyledProperty::<f32>::new_external("E");
+        assert_eq!(styled_prop.get(&style), None);
+        assert_eq!(styled_prop.get_or_default(&style), 0.0f32);
     }
 }

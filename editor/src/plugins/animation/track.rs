@@ -28,7 +28,6 @@ use crate::{
             algebra::{SVector, UnitQuaternion, Vector2, Vector3, Vector4},
             color::Color,
             err,
-            log::Log,
             math::curve::{CurveKey, CurveKeyKind},
             ok_or_continue,
             pool::{ErasedHandle, Handle},
@@ -75,18 +74,7 @@ use crate::{
             sound::Samples,
         },
     },
-    load_image,
-    menu::create_menu_item,
-    message::MessageSender,
-    plugins::animation::{
-        TransformProvider, animation_container_ref,
-        command::{
-            AddTrackCommand, RemoveTrackCommand, ReplaceTrackCurveCommand, SetTrackEnabledCommand,
-            SetTrackTargetCommand, SetTrackValueBindingCommand,
-        },
-        selection::{AnimationSelection, SelectedEntity},
-    },
-    scene::{
+    game_scene::{
         Selection,
         commands::ChangeSelectionCommand,
         property::{
@@ -97,6 +85,17 @@ use crate::{
             AllowedType, HierarchyNode, NodeSelectorMessage, NodeSelectorWindow,
             NodeSelectorWindowBuilder,
         },
+    },
+    load_image,
+    menu::create_menu_item,
+    message::MessageSender,
+    plugins::animation::{
+        TransformProvider, animation_container_ref,
+        command::{
+            AddTrackCommand, RemoveTrackCommand, ReplaceTrackCurveCommand, SetTrackEnabledCommand,
+            SetTrackTargetCommand, SetTrackValueBindingCommand,
+        },
+        selection::{AnimationSelection, SelectedEntity},
     },
     utils::{self},
 };
@@ -575,14 +574,16 @@ impl Toolbar {
                             .on_column(1)
                             .with_child({
                                 collapse_all = ImageButtonBuilder::default()
-                                    .with_image(load_image!("../../../resources/collapse.png"))
+                                    .with_image(
+                                        load_image!("../../../resources/collapse.png").into(),
+                                    )
                                     .with_tooltip("Collapse All")
                                     .build_button(ctx);
                                 collapse_all
                             })
                             .with_child({
                                 expand_all = ImageButtonBuilder::default()
-                                    .with_image(load_image!("../../../resources/expand.png"))
+                                    .with_image(load_image!("../../../resources/expand.png").into())
                                     .with_tooltip("Expand All")
                                     .build_button(ctx);
                                 expand_all
@@ -649,14 +650,14 @@ impl TrackList {
 
         let tree_root;
         let add_track = ImageButtonBuilder::default()
-            .with_image(load_image!("../../../resources/property_track.png"))
+            .with_image(load_image!("../../../resources/property_track.png").into())
             .with_tooltip(
                 "Add Property Track.\nCreate generic property binding to a numeric property.",
             )
             .with_tab_index(Some(0))
             .build_button(ctx);
         let add_position_track = ImageButtonBuilder::default()
-            .with_image(load_image!("../../../resources/position_track.png"))
+            .with_image(load_image!("../../../resources/position_track.png").into())
             .with_tooltip(
                 "Add Position Track.\nCreates a binding to a local position of a node. Such \
                 binding is much more performant than generic property binding",
@@ -664,7 +665,7 @@ impl TrackList {
             .with_tab_index(Some(1))
             .build_button(ctx);
         let add_rotation_track = ImageButtonBuilder::default()
-            .with_image(load_image!("../../../resources/rotation_track.png"))
+            .with_image(load_image!("../../../resources/rotation_track.png").into())
             .with_tooltip(
                 "Add Rotation Track.\nCreates a binding to a local rotation of a node. \
                 Such binding is much more performant than generic property binding",
@@ -672,7 +673,7 @@ impl TrackList {
             .with_tab_index(Some(3))
             .build_button(ctx);
         let add_scale_track = ImageButtonBuilder::default()
-            .with_image(load_image!("../../../resources/scaling_track.png"))
+            .with_image(load_image!("../../../resources/scaling_track.png").into())
             .with_tooltip(
                 "Add Scale Track.\nCreates a binding to a local scale of a node. Such \
                 binding is much more performant than generic property binding",
@@ -681,7 +682,7 @@ impl TrackList {
             .build_button(ctx);
         let add_key = ImageButtonBuilder::default()
             .with_image_color(Color::GREEN_YELLOW)
-            .with_image(load_image!("../../../resources/key.png"))
+            .with_image(load_image!("../../../resources/key.png").into())
             .with_tooltip("Add key.\nCaptures the state of all properties of the selected object")
             .with_tab_index(Some(4))
             .build_button(ctx);
@@ -1079,20 +1080,23 @@ impl TrackList {
             } else if message.destination() == self.context_menu.target_node_selector
                 && let Some(first) = node_selection.first()
             {
-                let mut commands = Vec::new();
-
-                for entity in selection.entities.iter() {
-                    if let SelectedEntity::Track(id) = entity {
-                        commands.push(Command::new(SetTrackTargetCommand {
-                            animation_player_handle: selection.animation_player,
-                            animation_handle: selection.animation,
-                            track: *id,
-                            target: first.handle.into(),
-                        }));
-                    }
-                }
-
-                sender.do_command(CommandGroup::from(commands));
+                let commands = selection
+                    .entities
+                    .iter()
+                    .filter_map(|entity| {
+                        if let SelectedEntity::Track(id) = entity {
+                            Some(SetTrackTargetCommand {
+                                animation_player_handle: selection.animation_player,
+                                animation_handle: selection.animation,
+                                track: *id,
+                                target: first.handle.into(),
+                            })
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<CommandGroup>();
+                sender.do_command(commands);
             }
         } else if let Some(PropertySelectorMessage::Selection(selected_properties)) = message.data()
         {
@@ -1123,14 +1127,12 @@ impl TrackList {
                                 }
                             }
                             Err(e) => {
-                                Log::err(format!(
-                                    "Invalid property path {property_path:?}. Error: {e:?}!"
-                                ));
+                                err!("Invalid property path {property_path:?}. Error: {e:?}!");
                             }
                         })
                     }
                 } else {
-                    Log::err("Invalid node handle!");
+                    err!("Invalid node handle!");
                 }
             } else if message.is_from(self.context_menu.property_rebinding_selector)
                 && let Some(entry) = selected_properties.first()
@@ -1165,26 +1167,27 @@ impl TrackList {
         } else if let Some(MenuItemMessage::Click) = message.data() {
             if message.destination() == self.context_menu.remove_track {
                 if selected_animation.is_some() {
-                    let mut commands = vec![Command::new(ChangeSelectionCommand::new(
-                        Selection::new(AnimationSelection {
-                            animation_player: selection.animation_player,
-                            animation: selection.animation,
-                            // Just reset inner selection.
-                            entities: vec![],
-                        }),
-                    ))];
-
-                    for entity in selection.entities.iter() {
-                        if let SelectedEntity::Track(id) = entity {
-                            commands.push(Command::new(RemoveTrackCommand::new(
-                                selection.animation_player,
-                                selection.animation,
-                                *id,
-                            )));
-                        }
-                    }
-
-                    sender.do_command(CommandGroup::from(commands));
+                    let commands = CommandGroup::new()
+                        .with(ChangeSelectionCommand::new(Selection::new(
+                            AnimationSelection {
+                                animation_player: selection.animation_player,
+                                animation: selection.animation,
+                                // Just reset inner selection.
+                                entities: vec![],
+                            },
+                        )))
+                        .with_many(selection.entities.iter().filter_map(|entity| {
+                            if let SelectedEntity::Track(id) = entity {
+                                Some(RemoveTrackCommand::new(
+                                    selection.animation_player,
+                                    selection.animation,
+                                    *id,
+                                ))
+                            } else {
+                                None
+                            }
+                        }));
+                    sender.do_command(commands);
                 }
             } else if message.destination() == self.context_menu.set_target {
                 self.context_menu.target_node_selector = NodeSelectorWindowBuilder::new(
@@ -1228,18 +1231,17 @@ impl TrackList {
 
                             track.set_id(Uuid::new_v4());
 
-                            Some(Command::new(AddTrackCommand::new(
+                            Some(AddTrackCommand::new(
                                 selection.animation_player,
                                 selection.animation,
                                 track,
                                 TrackBinding::new(binding.target),
-                            )))
+                            ))
                         }
                         _ => None,
                     })
-                    .collect::<Vec<_>>();
-
-                sender.do_command(CommandGroup::from(commands));
+                    .collect::<CommandGroup>();
+                sender.do_command(commands);
             }
         } else if let Some(TrackViewMessage::TrackEnabled(enabled)) = message.data()
             && message.direction() == MessageDirection::FromWidget
@@ -1393,7 +1395,7 @@ impl TrackList {
         };
 
         let Ok(node) = graph.try_get_node(binding.target()) else {
-            Log::err("Invalid node handle!");
+            err!("Invalid node handle!");
             return;
         };
 
@@ -1416,7 +1418,7 @@ impl TrackList {
                 }
             }
             Err(e) => {
-                Log::err(format!("Invalid property path {desc:?}. Error: {e:?}!"));
+                err!("Invalid property path {desc:?}. Error: {e:?}!");
             }
         })
     }

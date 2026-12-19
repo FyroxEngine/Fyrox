@@ -46,6 +46,7 @@ use crate::core::{
     math::Rect,
     pool::Handle,
     reflect::prelude::*,
+    visitor::prelude::*,
 };
 use crate::fxhash::FxHashMap;
 use crate::resource::texture::{Texture, TextureResource};
@@ -56,6 +57,8 @@ use std::sync::mpsc::{Receiver, SendError, Sender};
 
 pub mod brushraster;
 use brushraster::*;
+use fyrox_core::err;
+
 pub mod strokechunks;
 use strokechunks::*;
 
@@ -225,7 +228,7 @@ impl BrushSender {
 }
 
 fn on_send_failure(error: SendError<BrushThreadMessage>) {
-    Log::err(format!("A brush painting message was not sent. {error:?}"));
+    err!("A brush painting message was not sent. {error:?}");
 }
 
 /// Type for a callback that delivers the original data of textures that have been modified
@@ -690,7 +693,7 @@ impl<V> StrokeData<V> {
 }
 
 /// Shape of a brush.
-#[derive(Copy, Clone, PartialEq, Reflect, Debug)]
+#[derive(Copy, Clone, PartialEq, Reflect, Visit, Debug)]
 #[reflect(type_uuid = "a4dbfba0-077c-4658-9972-38384a8432f9")]
 pub enum BrushShape {
     /// Circle with given radius.
@@ -730,7 +733,7 @@ impl BrushShape {
 }
 
 /// Paint mode of a brush. It defines operation that will be performed on the terrain.
-#[derive(Clone, PartialEq, PartialOrd, Reflect, Debug)]
+#[derive(Clone, PartialEq, PartialOrd, Reflect, Visit, Debug)]
 #[reflect(type_uuid = "48ad4cac-05f3-485a-b2a3-66812713841f")]
 pub enum BrushMode {
     /// Raise or lower the value
@@ -763,7 +766,7 @@ impl Default for BrushMode {
 }
 
 /// Paint target of a brush. It defines the data that the brush will operate on.
-#[derive(Copy, Default, Clone, Reflect, Debug, PartialEq, Eq)]
+#[derive(Copy, Default, Clone, Reflect, Visit, Debug, PartialEq, Eq)]
 #[reflect(type_uuid = "461c1be7-189e-44ee-b8fd-00b8fdbc668f")]
 pub enum BrushTarget {
     #[default]
@@ -779,7 +782,7 @@ pub enum BrushTarget {
 }
 
 /// Brush is used to modify terrain. It supports multiple shapes and modes.
-#[derive(Clone, PartialEq, Reflect, Debug)]
+#[derive(Clone, PartialEq, Reflect, Visit, Debug)]
 #[reflect(type_uuid = "dcc4c17b-dad6-42ba-accf-8b88aa2ad31b")]
 pub struct Brush {
     /// Shape of the brush.
@@ -964,7 +967,7 @@ impl ChunkData {
     fn verify_texture_size(&self, texture: &ResourceDataRef<'_, Texture>) -> bool {
         let size = size_from_texture(texture);
         if size != self.size {
-            Log::err("Command swap failed due to texture size mismatch");
+            err!("Command swap failed due to texture size mismatch");
             false
         } else {
             true

@@ -246,28 +246,26 @@ impl DockingManager {
         layout_descriptor: &DockingManagerLayoutDescriptor,
         ui: &mut UserInterface,
     ) {
+        // Detach all the windows from descendants tiles first, this is needed to prevent
+        // deletion of any attached window when all the tiles are deleted.
         if let Some(root_tile_handle) = self.children.first().cloned() {
-            let mut windows = Vec::new();
             let mut stack = vec![root_tile_handle];
             while let Some(tile_handle) = stack.pop() {
                 if let Ok(tile) = ui.try_get_of_type::<Tile>(tile_handle) {
                     match tile.content {
                         TileContent::Window(window) => {
                             if ui.is_valid_handle(window) {
-                                // Detach the window from the tile, this is needed to prevent
-                                // deletion of the window when the tile is deleted.
                                 ui.unlink_node(window);
-
-                                windows.push(window);
                             }
                         }
                         TileContent::MultiWindow {
                             windows: ref tile_windows,
                             ..
                         } => {
-                            for w in tile_windows.clone() {
-                                ui.unlink_node(w);
-                                windows.push(w);
+                            for window in tile_windows.clone() {
+                                if ui.is_valid_handle(window) {
+                                    ui.unlink_node(window);
+                                }
                             }
                         }
                         TileContent::VerticalTiles { tiles, .. }
@@ -281,63 +279,68 @@ impl DockingManager {
 
             // Destroy the root tile with all descendant tiles.
             ui.send(root_tile_handle, WidgetMessage::Remove);
+        }
 
-            // Re-create the tiles according to the layout and attach it to the docking manager.
-            if let Some(root_tile_descriptor) = layout_descriptor.root_tile_descriptor.as_ref() {
-                let root_tile = root_tile_descriptor.create_tile(ui, &windows);
-                ui.send(root_tile, WidgetMessage::LinkWith(self.handle));
+        let windows = ui
+            .all_of_type::<Window>()
+            .map(|w| w.handle.transmute::<Window>())
+            .collect::<Vec<_>>();
+
+        // Re-create the tiles according to the layout and attach it to the docking manager.
+        if let Some(root_tile_descriptor) = layout_descriptor.root_tile_descriptor.as_ref() {
+            let root_tile = root_tile_descriptor.create_tile(ui, &windows);
+            ui.send(root_tile, WidgetMessage::LinkWith(self.handle));
+        }
+
+        // Restore floating windows.
+        self.floating_windows.borrow_mut().clear();
+        for floating_window_desc in layout_descriptor.floating_windows.iter() {
+            if floating_window_desc.name.is_empty() {
+                Log::warn(
+                    "Floating window name is empty! Assign a unique name to the floating \
+                        window used in a docking manager!",
+                );
+                continue;
             }
 
-            // Restore floating windows.
-            self.floating_windows.borrow_mut().clear();
-            for floating_window_desc in layout_descriptor.floating_windows.iter() {
-                if floating_window_desc.name.is_empty() {
-                    Log::warn(
-                        "Floating window name is empty, wrong widget will be used as a \
-                        floating window. Assign a unique name to the floating window used in a docking \
-                        manager!",
+            let floating_window = ui
+                .find_handle(ui.root(), &mut |n| {
+                    n.is_or_has_field::<Window>() && n.name == floating_window_desc.name
+                })
+                .to_variant();
+            if floating_window.is_some() {
+                self.floating_windows.borrow_mut().push(floating_window);
+
+                if floating_window_desc.is_open {
+                    ui.send(
+                        floating_window,
+                        WindowMessage::Open {
+                            alignment: WindowAlignment::None,
+                            modal: false,
+                            focus_content: false,
+                        },
+                    );
+                } else {
+                    ui.send(floating_window, WindowMessage::Close);
+                }
+
+                ui.send(
+                    floating_window,
+                    WidgetMessage::DesiredPosition(floating_window_desc.position),
+                );
+
+                if floating_window_desc.size.x != 0.0 {
+                    ui.send(
+                        floating_window,
+                        WidgetMessage::Width(floating_window_desc.size.x),
                     );
                 }
 
-                let floating_window = ui
-                    .find_handle(ui.root(), &mut |n| {
-                        n.is_or_has_field::<Window>() && n.name == floating_window_desc.name
-                    })
-                    .to_variant();
-                if floating_window.is_some() {
-                    self.floating_windows.borrow_mut().push(floating_window);
-
-                    if floating_window_desc.is_open {
-                        ui.send(
-                            floating_window,
-                            WindowMessage::Open {
-                                alignment: WindowAlignment::None,
-                                modal: false,
-                                focus_content: false,
-                            },
-                        );
-                    } else {
-                        ui.send(floating_window, WindowMessage::Close);
-                    }
-
+                if floating_window_desc.size.y != 0.0 {
                     ui.send(
                         floating_window,
-                        WidgetMessage::DesiredPosition(floating_window_desc.position),
+                        WidgetMessage::Height(floating_window_desc.size.y),
                     );
-
-                    if floating_window_desc.size.x != 0.0 {
-                        ui.send(
-                            floating_window,
-                            WidgetMessage::Width(floating_window_desc.size.x),
-                        );
-                    }
-
-                    if floating_window_desc.size.y != 0.0 {
-                        ui.send(
-                            floating_window,
-                            WidgetMessage::Height(floating_window_desc.size.y),
-                        );
-                    }
                 }
             }
         }

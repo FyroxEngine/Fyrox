@@ -220,14 +220,15 @@ impl Executor {
         if self.resource_hot_reloading {
             #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             {
+                use crate::core::err;
                 use crate::core::watcher::FileSystemWatcher;
                 use std::time::Duration;
                 match FileSystemWatcher::new(".", Duration::from_secs(1)) {
                     Ok(watcher) => {
-                        engine.resource_manager.state().set_watcher(Some(watcher));
+                        engine.resource_manager.set_watcher(Some(watcher));
                     }
                     Err(e) => {
-                        Log::err(format!("Unable to create resource watcher. Reason {e:?}"));
+                        err!("Unable to create resource watcher. Reason {e:?}");
                     }
                 }
             }
@@ -243,6 +244,7 @@ impl Executor {
                 throttle_threshold,
                 throttle_frame_interval,
                 self.desired_update_rate,
+                self.resource_hot_reloading,
             ),
             None => run_headless(
                 engine,
@@ -250,6 +252,7 @@ impl Executor {
                 throttle_threshold,
                 throttle_frame_interval,
                 self.desired_update_rate,
+                self.resource_hot_reloading,
             ),
         }
     }
@@ -261,6 +264,7 @@ fn run_headless(
     throttle_threshold: f32,
     throttle_frame_interval: usize,
     desired_update_rate: f32,
+    hot_reload_resources: bool,
 ) {
     let mut previous = Instant::now();
     let fixed_time_step = 1.0 / desired_update_rate;
@@ -270,7 +274,7 @@ fn run_headless(
     let is_running = Cell::new(true);
 
     while is_running.get() {
-        if !engine.plugins_enabled && engine.resource_manager.registry_is_loaded() {
+        if !engine.plugins_enabled && engine.resource_manager.is_registry_loaded() {
             engine.enable_plugins(
                 override_scene,
                 true,
@@ -294,6 +298,7 @@ fn run_headless(
             throttle_frame_interval,
             frame_counter,
             &mut last_throttle_frame_number,
+            hot_reload_resources,
         );
 
         frame_counter += 1;
@@ -314,6 +319,7 @@ fn run_normal(
     throttle_threshold: f32,
     throttle_frame_interval: usize,
     desired_update_rate: f32,
+    hot_reload_resources: bool,
 ) {
     let mut previous = Instant::now();
     let fixed_time_step = 1.0 / desired_update_rate;
@@ -340,7 +346,7 @@ fn run_normal(
             &mut lag,
         );
 
-        if !engine.plugins_enabled && engine.resource_manager.registry_is_loaded() {
+        if !engine.plugins_enabled && engine.resource_manager.is_registry_loaded() {
             engine.enable_plugins(
                 override_scene.as_deref(),
                 true,
@@ -414,6 +420,7 @@ fn run_normal(
                     throttle_frame_interval,
                     frame_counter,
                     &mut last_throttle_frame_number,
+                    hot_reload_resources,
                 );
             }
             Event::WindowEvent { event, .. } => {
@@ -478,6 +485,7 @@ fn game_loop_iteration(
     throttle_frame_interval: usize,
     frame_counter: usize,
     last_throttle_frame_number: &mut usize,
+    hot_reload_resources: bool,
 ) {
     let elapsed = previous.elapsed();
     *previous = Instant::now();
@@ -501,6 +509,9 @@ fn game_loop_iteration(
             time_step = fixed_time_step;
         }
 
+        if hot_reload_resources {
+            engine.handle_resource_hot_reloading();
+        }
         engine.update(time_step, controller, lag, Default::default());
 
         // Additional check is needed, because the `update` call above could modify

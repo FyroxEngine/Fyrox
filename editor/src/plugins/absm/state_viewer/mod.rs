@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::command::{Command, CommandGroup};
+use crate::command::CommandGroup;
 use crate::fyrox::generic_animation::AnimationContainer;
 use crate::fyrox::generic_animation::machine::Machine;
 use crate::fyrox::graph::{NodeWrapper, PrefabData};
@@ -37,6 +37,7 @@ use crate::fyrox::{
         window::{WindowBuilder, WindowMessage, WindowTitle},
     },
 };
+use crate::game_scene::{Selection, commands::ChangeSelectionCommand};
 use crate::message::MessageSender;
 use crate::plugins::absm::{
     AbsmEditor,
@@ -54,7 +55,6 @@ use crate::plugins::absm::{
     socket::{Socket, SocketBuilder, SocketDirection},
     state_viewer::context::{CanvasContextMenu, ConnectionContextMenu, NodeContextMenu},
 };
-use crate::scene::{Selection, commands::ChangeSelectionCommand};
 
 use crate::plugins::absm::canvas::AbsmCanvas;
 use fyrox::core::reflect::Reflect;
@@ -293,18 +293,16 @@ impl StateViewer {
                             .map(|e| {
                                 let pose_handle = fetch_pose_node_model_handle(e.node, ui);
                                 let new_position = ui.node(e.node).actual_local_position();
-
-                                Command::new(MovePoseNodeCommand::new(
+                                MovePoseNodeCommand::new(
                                     absm_node_handle,
                                     pose_handle,
                                     layer_index,
                                     e.initial_position,
                                     new_position,
-                                ))
+                                )
                             })
-                            .collect::<Vec<_>>();
-
-                        sender.do_command(CommandGroup::from(commands));
+                            .collect::<CommandGroup>();
+                        sender.do_command(commands);
                     }
                     AbsmCanvasMessage::SelectionChanged(selection)
                         if message.direction() == MessageDirection::FromWidget =>

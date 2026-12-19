@@ -23,7 +23,7 @@ use fyrox_core::parking_lot::MappedMutexGuard;
 use fyrox_core::pool::Handle;
 use fyrox_core::uuid::Uuid;
 use fyrox_core::{
-    ImmutableString, SafeLock,
+    ImmutableString, MutexSafeLock,
     parking_lot::{Mutex, MutexGuard},
     reflect::prelude::*,
 };

@@ -30,11 +30,13 @@ use crate::{
     test::macros::Macro,
 };
 use fyrox::core::uuid::Uuid;
-use std::path::PathBuf;
+use fyrox::gui::message::MouseButton;
+use fyrox::gui::window::Window;
+use std::path::{Path, PathBuf};
 
 /// Initializes the editor as is a user would open it, adds the specified plugin that runs the test
 /// logic.
-pub fn run_editor_test(name: &str, plugin: impl EditorPlugin) {
+pub fn run_editor_test_ex<F: FnOnce(&Path)>(name: &str, before_run: F, plugin: impl EditorPlugin) {
     let path = PathBuf::from(format!("./AutomatedTests/{name}TestData"));
     if path.exists() {
         std::fs::remove_dir_all(&path).unwrap();
@@ -44,9 +46,11 @@ pub fn run_editor_test(name: &str, plugin: impl EditorPlugin) {
     let path = path.canonicalize().unwrap();
     info!("Running {name}. Working dir: {}", path.display());
 
+    before_run(&path);
+
     let mut settings = Settings::default();
-    settings.windows.window_position = Default::default();
-    settings.windows.window_size = Vector2::repeat(1000.0);
+    settings.modify().windows.window_position = Default::default();
+    settings.modify().windows.window_size = Vector2::repeat(1000.0);
     let mut editor = Editor::new_with_settings(
         Some(StartupData {
             working_directory: path.clone(),
@@ -61,18 +65,35 @@ pub fn run_editor_test(name: &str, plugin: impl EditorPlugin) {
     editor.run_headless()
 }
 
+/// Initializes the editor as is a user would open it, adds the specified plugin that runs the test
+/// logic.
+pub fn run_editor_test(name: &str, plugin: impl EditorPlugin) {
+    run_editor_test_ex(name, |_| {}, plugin)
+}
+
 pub trait EditorTestingExtension {
     /// Clicks at the given position.
-    fn click(&mut self, position: Vector2<f32>);
+    fn click(&mut self, position: Vector2<f32>, button: MouseButton);
 
     /// Tries to find a widget with the given unique id and clicks at its center.
-    fn click_at(&mut self, name: Uuid) -> Handle<UiNode>;
+    fn click_at(&mut self, name: Uuid, button: MouseButton) -> Handle<UiNode>;
 
-    fn click_at_text(&mut self, uuid: Uuid, text: &str);
+    fn click_at_from(
+        &mut self,
+        uuid: Uuid,
+        from: Handle<UiNode>,
+        button: MouseButton,
+    ) -> Handle<UiNode>;
+
+    fn click_at_text(&mut self, uuid: Uuid, button: MouseButton, text: &str);
 
     fn find(&self, uuid: Uuid) -> Option<&UiNode>;
 
     fn find_of<T: Control>(&self, uuid: Uuid) -> Option<&T>;
+
+    fn is_window_open(&self, uuid: Uuid) -> bool;
+
+    fn type_text(&mut self, text: &str);
 
     fn is_visible(&self, uuid: Uuid) -> bool {
         if let Some(node) = self.find(uuid) {
@@ -84,19 +105,37 @@ pub trait EditorTestingExtension {
 }
 
 impl EditorTestingExtension for Editor {
-    fn click(&mut self, position: Vector2<f32>) {
-        self.engine.user_interfaces.first_mut().click(position)
-    }
-
-    fn click_at(&mut self, uuid: Uuid) -> Handle<UiNode> {
-        self.engine.user_interfaces.first_mut().click_at(uuid)
-    }
-
-    fn click_at_text(&mut self, uuid: Uuid, text: &str) {
+    fn click(&mut self, position: Vector2<f32>, button: MouseButton) {
         self.engine
             .user_interfaces
             .first_mut()
-            .click_at_text(uuid, text)
+            .click(position, button)
+    }
+
+    fn click_at(&mut self, uuid: Uuid, button: MouseButton) -> Handle<UiNode> {
+        self.engine
+            .user_interfaces
+            .first_mut()
+            .click_at(uuid, button)
+    }
+
+    fn click_at_from(
+        &mut self,
+        uuid: Uuid,
+        from: Handle<UiNode>,
+        button: MouseButton,
+    ) -> Handle<UiNode> {
+        self.engine
+            .user_interfaces
+            .first_mut()
+            .click_at_from(uuid, from, button)
+    }
+
+    fn click_at_text(&mut self, uuid: Uuid, button: MouseButton, text: &str) {
+        self.engine
+            .user_interfaces
+            .first_mut()
+            .click_at_text(uuid, button, text)
     }
 
     fn find(&self, uuid: Uuid) -> Option<&UiNode> {
@@ -105,6 +144,14 @@ impl EditorTestingExtension for Editor {
 
     fn find_of<T: Control>(&self, uuid: Uuid) -> Option<&T> {
         self.engine.user_interfaces.first().find_by_uuid_of(uuid)
+    }
+
+    fn is_window_open(&self, uuid: Uuid) -> bool {
+        self.find_of::<Window>(uuid).is_some_and(|w| w.visibility())
+    }
+
+    fn type_text(&mut self, text: &str) {
+        self.engine.user_interfaces.first_mut().type_text(text)
     }
 }
 

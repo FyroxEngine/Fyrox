@@ -47,8 +47,8 @@ jobs:
         env:
           RUSTFLAGS: -C prefer-dynamic=yes
         run: |
-          cargo build --verbose --workspace --all-targets --all-features --profile github-ci
-          cargo test --verbose --workspace --all-features --profile github-ci
+          cargo build --verbose --workspace --all-targets --features=default,mesh_analysis,backend_opengl,backend_wgpu --profile github-ci
+          cargo test --verbose --workspace --features=default,mesh_analysis,backend_opengl,backend_wgpu --profile github-ci
 
   wasm:
     name: Wasm CI
@@ -142,17 +142,15 @@ jobs:
     name: Project Template (Android)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: "17"
           distribution: "temurin"
-      - uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 10406996
-      - run: sdkmanager tools "platforms;android-30"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-30"
       - uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26

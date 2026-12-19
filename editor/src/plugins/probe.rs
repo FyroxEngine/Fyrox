@@ -18,9 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::game_scene::camera::PickingOptions;
+use crate::interaction::{InteractionMode, make_interaction_mode_button};
+use crate::scene::controller::SceneController;
 use crate::{
     Editor, Message,
-    camera::PickingOptions,
     command::SetPropertyCommand,
     fyrox::{
         core::{
@@ -40,20 +42,20 @@ use crate::{
         },
         scene::{Scene, probe::ReflectionProbe},
     },
-    interaction::{
-        InteractionMode, calculate_gizmo_distance_scaling, gizmo::move_gizmo::MoveGizmo,
-        make_interaction_mode_button, plane::PlaneKind,
+    game_scene::interaction::{
+        calculate_gizmo_distance_scaling, gizmo::move_gizmo::MoveGizmo, plane::PlaneKind,
     },
+    game_scene::{GameScene, Selection, commands::GameSceneContext},
     message::MessageSender,
     plugin::EditorPlugin,
     plugins::inspector::InspectorPlugin,
-    scene::{GameScene, Selection, commands::GameSceneContext, controller::SceneController},
     settings::Settings,
 };
 use fyrox::core::reflect::Reflect;
 use fyrox::core::uuid::Uuid;
 use fyrox::gui::button::Button;
 use fyrox::gui::grid::Grid;
+use fyrox::gui::key::HotKey;
 
 pub struct ReflectionProbePreviewControlPanel {
     pub root_widget: Handle<Grid>,
@@ -277,7 +279,7 @@ impl InteractionMode for ReflectionProbeInteractionMode {
         _editor_selection: &Selection,
         controller: &mut dyn SceneController,
         engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) {
         let game_scene = some_or_return!(controller.downcast_mut::<GameScene>());
         let scene = &mut engine.scenes[game_scene.scene];
@@ -297,12 +299,27 @@ impl InteractionMode for ReflectionProbeInteractionMode {
             .set_scale(scale);
     }
 
-    fn activate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn activate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        _settings: &mut Settings,
+    ) {
         self.set_visible(controller, engine, true);
     }
 
-    fn deactivate(&mut self, controller: &dyn SceneController, engine: &mut Engine) {
+    fn deactivate(
+        &mut self,
+        controller: &dyn SceneController,
+        engine: &mut Engine,
+        _settings: &mut Settings,
+    ) {
         self.set_visible(controller, engine, false);
+    }
+
+    fn activation_hotkey(&self, _settings: &Settings) -> Option<HotKey> {
+        // TODO.
+        None
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

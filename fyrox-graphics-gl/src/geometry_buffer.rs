@@ -64,9 +64,11 @@ impl GlGeometryBuffer {
         #[cfg(not(target_arch = "wasm32"))]
         if server.gl.supports_debug() && server.named_objects.get() {
             unsafe {
-                server
-                    .gl
-                    .object_label(glow::VERTEX_ARRAY, vao.0.get(), Some(desc.name));
+                server.gl.object_label(
+                    glow::VERTEX_ARRAY,
+                    vao.0.get(),
+                    Some(&format!("[VAO] {}", desc.name)),
+                );
             }
         }
 

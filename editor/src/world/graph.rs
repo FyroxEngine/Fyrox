@@ -20,7 +20,7 @@
 
 use crate::world::SceneItemIcon;
 use crate::{
-    command::{Command, CommandGroup},
+    command::CommandGroup,
     fyrox::{
         asset::manager::ResourceManager,
         core::{
@@ -33,8 +33,7 @@ use crate::{
         resource::model::{Model, ModelResourceExtension},
         scene::{Scene, node::Node},
     },
-    message::MessageSender,
-    scene::{
+    game_scene::{
         GameScene, Selection,
         commands::{
             ChangeSelectionCommand,
@@ -42,7 +41,8 @@ use crate::{
             graph::{AddModelCommand, LinkNodesCommand},
         },
     },
-    scene_item_icon,
+    message::MessageSender,
+    scene_item_icon, world,
     world::{WorldViewerDataProvider, item::DropAnchor, selection::GraphSelection},
 };
 use fyrox::core::NameProvider;
@@ -118,7 +118,7 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
     fn name_of(&self, node: ErasedHandle) -> Option<Cow<str>> {
         self.scene.graph.try_get_node(node.into()).ok().map(|n| {
             if let Some(resource) = n.resource()
-                && let Some(path) = self.resource_manager.resource_path(resource)
+                && let Some(path) = self.resource_manager.resource_path(resource.as_ref())
                 && let Some(file_name) = path.file_name()
             {
                 let name = format!("{} <{}>", n.name(), file_name.display());
@@ -167,6 +167,13 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
         } else {
             Default::default()
         }
+    }
+
+    fn selection_flags(&self) -> u32 {
+        self.selection
+            .as_graph()
+            .map(|s| s.flags)
+            .unwrap_or_default()
     }
 
     fn on_change_hierarchy_request(
@@ -240,15 +247,13 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
 
             let sub_graph = self.scene.graph.take_reserve_sub_graph(instance);
 
-            let group = vec![
-                Command::new(AddModelCommand::new(sub_graph)),
-                Command::new(LinkNodesCommand::new(instance, node.into())),
-                Command::new(ChangeSelectionCommand::new(Selection::new(
+            let group = CommandGroup::new()
+                .with(AddModelCommand::new(sub_graph))
+                .with(LinkNodesCommand::new(instance, node.into()))
+                .with(ChangeSelectionCommand::new(Selection::new(
                     GraphSelection::single_or_empty(instance),
-                ))),
-            ];
-
-            self.sender.do_command(CommandGroup::from(group));
+                )));
+            self.sender.do_command(group);
         }
     }
 
@@ -260,14 +265,17 @@ impl WorldViewerDataProvider for EditorSceneWrapper<'_> {
             .collect()
     }
 
-    fn on_selection_changed(&self, selection: &[ErasedHandle]) {
+    fn on_selection_changed(&self, selection: &[ErasedHandle], from_tree: bool) {
         let mut new_selection = Selection::default();
         for &selected_item in selection {
             match new_selection.as_graph_mut() {
                 Some(selection) => selection.insert_or_exclude(selected_item.into()),
                 None => {
-                    new_selection =
-                        Selection::new(GraphSelection::single_or_empty(selected_item.into()));
+                    let mut graph_selection = GraphSelection::single_or_empty(selected_item.into());
+                    if from_tree {
+                        graph_selection.flags = world::TREE_SELECTION_FLAG;
+                    }
+                    new_selection = Selection::new(graph_selection);
                 }
             }
         }

@@ -20,47 +20,51 @@
 
 //! Settings window plugin.
 
-use crate::menu::create_menu_item_shortcut;
 use crate::{
     Editor,
+    asset::preview::cache::IconRequest,
     fyrox::{
-        core::{log::Log, pool::Handle, reflect::Reflect, some_or_return},
-        engine::Engine,
+        asset::manager::ResourceManager,
+        core::{
+            dyntype::DynTypeConstructorContainer,
+            log::Log,
+            pool::Handle,
+            some_or_return,
+            uuid::{Uuid, uuid},
+        },
+        engine::{Engine, GraphicsContext, SerializationContext},
         graph::SceneGraph,
         gui::{
             HorizontalAlignment, Orientation, Thickness, UserInterface,
-            button::{ButtonBuilder, ButtonMessage},
-            dock::DockingManagerMessage,
+            button::{Button, ButtonBuilder, ButtonMessage},
+            clipboard::ClipboardContainer,
+            dock::{DockingManager, DockingManagerMessage},
             grid::{Column, GridBuilder, Row},
             inspector::{
                 Inspector, InspectorBuilder, InspectorContext, InspectorContextArgs,
-                InspectorMessage, PropertyAction, editors::PropertyEditorDefinitionContainer,
+                InspectorEnvironmentContainer, InspectorMessage, PropertyAction,
+                editors::PropertyEditorDefinitionContainer,
             },
-            menu::MenuItemMessage,
+            menu::{MenuItem, MenuItemMessage},
             message::UiMessage,
-            scroll_viewer::{ScrollViewerBuilder, ScrollViewerMessage},
-            searchbar::{SearchBarBuilder, SearchBarMessage},
-            stack_panel::StackPanelBuilder,
-            widget::{WidgetBuilder, WidgetMessage},
-            window::{WindowBuilder, WindowMessage, WindowTitle},
+            scroll_viewer::{ScrollViewer, ScrollViewerBuilder, ScrollViewerMessage},
+            searchbar::{SearchBar, SearchBarBuilder, SearchBarMessage},
+            stack_panel::{StackPanel, StackPanelBuilder},
+            text_box::EmptyTextPlaceholder,
+            widget::{UserData, WidgetBuilder, WidgetMessage},
+            window::{Window, WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
         },
     },
     load_image,
+    menu::create_menu_item_shortcut,
+    message::MessageSender,
     plugin::EditorPlugin,
+    plugins::inspector::EditorEnvironment,
     settings::Settings,
 };
-use fyrox::core::uuid::{Uuid, uuid};
-use fyrox::engine::GraphicsContext;
-use fyrox::gui::button::Button;
-use fyrox::gui::dock::DockingManager;
-use fyrox::gui::menu::MenuItem;
-use fyrox::gui::scroll_viewer::ScrollViewer;
-use fyrox::gui::searchbar::SearchBar;
-use fyrox::gui::stack_panel::StackPanel;
-use fyrox::gui::text_box::EmptyTextPlaceholder;
-use fyrox::gui::widget::UserData;
-use fyrox::gui::window::{Window, WindowAlignment};
-use std::sync::Arc;
+use fyrox::core::{err, info};
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
+use std::sync::{Arc, mpsc::Sender};
 
 #[derive(Clone, PartialEq)]
 struct GroupName(String);
@@ -73,10 +77,11 @@ pub struct SettingsWindow {
     groups: Handle<StackPanel>,
     scroll_viewer: Handle<ScrollViewer>,
     search_bar: Handle<SearchBar>,
-    clipboard: Option<Box<dyn Reflect>>,
 }
 
 impl SettingsWindow {
+    const ID: &'static str = "EditorSettings";
+
     pub fn new(engine: &mut Engine) -> Self {
         let ok;
         let default;
@@ -124,52 +129,57 @@ impl SettingsWindow {
         .add_row(Row::stretch())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_width(700.0).with_height(800.0))
-            .open(false)
-            .with_title(WindowTitle::text("Settings"))
-            .with_tab_label("Settings")
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_child(search_bar)
-                        .with_child(inner_content)
-                        .with_child(
-                            StackPanelBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(2)
-                                    .with_horizontal_alignment(HorizontalAlignment::Right)
-                                    .with_child({
-                                        default = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_width(80.0)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("Default")
-                                        .build(ctx);
-                                        default
-                                    })
-                                    .with_child({
-                                        ok = ButtonBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_width(80.0)
-                                                .with_margin(Thickness::uniform(1.0)),
-                                        )
-                                        .with_text("OK")
-                                        .build(ctx);
-                                        ok
-                                    }),
-                            )
-                            .with_orientation(Orientation::Horizontal)
-                            .build(ctx),
-                        ),
-                )
-                .add_row(Row::strict(25.0))
-                .add_row(Row::stretch())
-                .add_row(Row::strict(25.0))
-                .add_column(Column::stretch())
-                .build(ctx),
+        let window = WindowBuilder::new(
+            WidgetBuilder::new()
+                .with_name(Self::ID)
+                .with_width(700.0)
+                .with_height(800.0),
+        )
+        .open(false)
+        .with_title(WindowTitle::text("Settings"))
+        .with_tab_label("Settings")
+        .with_content(
+            GridBuilder::new(
+                WidgetBuilder::new()
+                    .with_child(search_bar)
+                    .with_child(inner_content)
+                    .with_child(
+                        StackPanelBuilder::new(
+                            WidgetBuilder::new()
+                                .on_row(2)
+                                .with_horizontal_alignment(HorizontalAlignment::Right)
+                                .with_child({
+                                    default = ButtonBuilder::new(
+                                        WidgetBuilder::new()
+                                            .with_width(80.0)
+                                            .with_margin(Thickness::uniform(1.0)),
+                                    )
+                                    .with_text("Default")
+                                    .build(ctx);
+                                    default
+                                })
+                                .with_child({
+                                    ok = ButtonBuilder::new(
+                                        WidgetBuilder::new()
+                                            .with_width(80.0)
+                                            .with_margin(Thickness::uniform(1.0)),
+                                    )
+                                    .with_text("OK")
+                                    .build(ctx);
+                                    ok
+                                }),
+                        )
+                        .with_orientation(Orientation::Horizontal)
+                        .build(ctx),
+                    ),
             )
-            .build(ctx);
+            .add_row(Row::strict(25.0))
+            .add_row(Row::stretch())
+            .add_row(Row::strict(25.0))
+            .add_column(Column::stretch())
+            .build(ctx),
+        )
+        .build(ctx);
 
         Self {
             window,
@@ -179,7 +189,6 @@ impl SettingsWindow {
             groups,
             scroll_viewer,
             search_bar,
-            clipboard: None,
         }
     }
 
@@ -187,6 +196,11 @@ impl SettingsWindow {
         &self,
         ui: &mut UserInterface,
         settings: &Settings,
+        resource_manager: ResourceManager,
+        serialization_context: Arc<SerializationContext>,
+        dyn_type_constructors: Arc<DynTypeConstructorContainer>,
+        sender: &MessageSender,
+        icon_request_sender: Sender<IconRequest>,
         property_editors: Arc<PropertyEditorDefinitionContainer>,
     ) {
         ui.send(
@@ -198,21 +212,46 @@ impl SettingsWindow {
             },
         );
 
-        self.sync_to_model(ui, settings, property_editors);
+        self.sync_to_model(
+            ui,
+            settings,
+            resource_manager,
+            serialization_context,
+            dyn_type_constructors,
+            sender,
+            icon_request_sender,
+            property_editors,
+        );
     }
 
     fn sync_to_model(
         &self,
         ui: &mut UserInterface,
         settings: &Settings,
+        resource_manager: ResourceManager,
+        serialization_context: Arc<SerializationContext>,
+        dyn_type_constructors: Arc<DynTypeConstructorContainer>,
+        sender: &MessageSender,
+        icon_request_sender: Sender<IconRequest>,
         property_editors: Arc<PropertyEditorDefinitionContainer>,
     ) {
+        let environment = Arc::new(EditorEnvironment {
+            resource_manager,
+            serialization_context,
+            available_animations: Default::default(),
+            sender: sender.clone(),
+            icon_request_sender,
+            dyn_type_constructors,
+            script_editor: settings.general.script_editor,
+        });
+
         let ctx = &mut ui.build_ctx();
         let context = InspectorContext::from_object(InspectorContextArgs {
+            root_object: &**settings,
             object: &**settings,
             ctx,
             definition_container: property_editors,
-            environment: None,
+            environment: Some(InspectorEnvironmentContainer(environment)),
             layer_index: 0,
             generate_property_string_values: true,
             filter: Default::default(),
@@ -239,25 +278,27 @@ impl SettingsWindow {
     }
 
     pub fn handle_ui_message(
-        mut self,
+        self,
         message: &UiMessage,
         engine: &mut Engine,
         settings: &mut Settings,
         docking_manager: Handle<DockingManager>,
+        sender: &MessageSender,
+        icon_request_sender: Sender<IconRequest>,
         property_editors: Arc<PropertyEditorDefinitionContainer>,
+        clipboard: &mut ClipboardContainer,
     ) -> Option<Self> {
         let ui = engine.user_interfaces.first_mut();
 
         if message.data::<InspectorMessage>().is_some() {
-            // This is tricky - since Settings has DerefMut impl, it causes infinite syncing loop
-            // if called on each message.
-            let settings_data = &mut **settings;
+            // This is tricky - since any modification to Settings must be done via .modify(), it
+            // causes infinite syncing loop if called on each message.
             Inspector::handle_context_menu_message(
                 self.inspector,
                 message,
                 ui,
-                settings_data,
-                &mut self.clipboard,
+                settings.modify(),
+                clipboard,
             );
         }
 
@@ -265,9 +306,18 @@ impl SettingsWindow {
             if message.destination() == self.ok {
                 ui.send(self.window, WindowMessage::Close);
             } else if message.destination() == self.default {
-                **settings = Default::default();
+                *settings.modify() = Default::default();
 
-                self.sync_to_model(ui, settings, property_editors);
+                self.sync_to_model(
+                    ui,
+                    settings,
+                    engine.resource_manager.clone(),
+                    engine.serialization_context.clone(),
+                    engine.dyn_type_constructors.clone(),
+                    sender,
+                    icon_request_sender,
+                    property_editors,
+                );
             }
 
             if let Ok(node) = ui.try_get_node(message.destination())
@@ -285,10 +335,19 @@ impl SettingsWindow {
             if message.destination() == self.inspector {
                 PropertyAction::from_field_action(&property_changed.action).apply(
                     &property_changed.path(),
-                    &mut **settings,
+                    settings.modify(),
                     &mut Log::verify,
                 );
-                self.sync_to_model(ui, settings, property_editors);
+                self.sync_to_model(
+                    ui,
+                    settings,
+                    engine.resource_manager.clone(),
+                    engine.serialization_context.clone(),
+                    engine.dyn_type_constructors.clone(),
+                    sender,
+                    icon_request_sender,
+                    property_editors,
+                );
             }
         } else if let Some(WindowMessage::Close) = message.data() {
             if message.destination() == self.window {
@@ -312,11 +371,9 @@ impl SettingsWindow {
                 .renderer
                 .set_quality_settings(&settings.graphics.quality)
             {
-                Log::err(format!(
-                    "An error occurred at attempt to set new graphics settings: {e:?}"
-                ));
+                err!("An error occurred at attempt to set new graphics settings: {e:?}");
             } else {
-                Log::info("New graphics quality settings were successfully set!");
+                info!("New graphics quality settings were successfully set!");
             }
         }
 
@@ -338,7 +395,16 @@ impl SettingsPlugin {
             .window
             .get_or_insert_with(|| SettingsWindow::new(&mut editor.engine));
         let ui = editor.engine.user_interfaces.first_mut();
-        window.open(ui, &editor.settings, editor.property_editors.clone());
+        window.open(
+            ui,
+            &editor.settings,
+            editor.engine.resource_manager.clone(),
+            editor.engine.serialization_context.clone(),
+            editor.engine.dyn_type_constructors.clone(),
+            &editor.message_sender,
+            editor.asset_browser.preview_sender.clone(),
+            editor.property_editors.clone(),
+        );
         ui.send(
             editor.docking_manager,
             DockingManagerMessage::AddFloatingWindow(window.window),
@@ -360,8 +426,18 @@ impl EditorPlugin for SettingsPlugin {
         );
         ui.send(
             editor.menu.file_menu.menu,
-            MenuItemMessage::AddItem(self.open_settings),
+            MenuItemMessage::AddItemAt(self.open_settings, 12),
         );
+    }
+
+    fn on_before_layout_changed(
+        &mut self,
+        layout: &DockingManagerLayoutDescriptor,
+        editor: &mut Editor,
+    ) {
+        if layout.has_window(SettingsWindow::ID) {
+            self.on_open_settings_clicked(editor);
+        }
     }
 
     fn on_ui_message(&mut self, message: &mut UiMessage, editor: &mut Editor) {
@@ -377,7 +453,10 @@ impl EditorPlugin for SettingsPlugin {
             &mut editor.engine,
             &mut editor.settings,
             editor.docking_manager,
+            &editor.message_sender,
+            editor.asset_browser.preview_sender.clone(),
             editor.property_editors.clone(),
+            &mut editor.clipboard,
         );
     }
 }

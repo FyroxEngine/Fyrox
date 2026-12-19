@@ -18,10 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::entry::EditorSceneEntry;
 use crate::{
     Engine, Mode, SceneSettingsWindow,
     asset::preview::cache::IconRequest,
-    export::ExportWindow,
     fyrox::{
         asset::manager::ResourceManager,
         core::uuid::Uuid,
@@ -39,10 +39,10 @@ use crate::{
     },
     menu::{edit::EditMenu, file::FileMenu, help::HelpMenu, utils::UtilsMenu, view::ViewMenu},
     message::MessageSender,
-    scene::container::EditorSceneEntry,
     settings::Settings,
     stats::StatisticsWindow,
 };
+use fyrox::gui::clipboard::ClipboardContainer;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
@@ -64,17 +64,13 @@ pub struct Menu {
 
 pub struct Panels<'b> {
     pub scene_frame: Handle<Image>,
-    pub light_panel: Handle<Window>,
     pub log_panel: Handle<Window>,
-    pub navmesh_panel: Handle<Window>,
-    pub audio_panel: Handle<Window>,
     pub command_stack_panel: Handle<Window>,
     pub inspector_window: Handle<Window>,
     pub world_outliner_window: Handle<Window>,
     pub asset_window: Handle<Window>,
     pub configurator_window: Handle<Window>,
     pub scene_settings: &'b SceneSettingsWindow,
-    pub export_window: &'b mut Option<ExportWindow>,
     pub statistics_window: &'b mut Option<StatisticsWindow>,
 }
 
@@ -84,6 +80,7 @@ pub struct MenuContext<'a, 'b> {
     pub panels: Panels<'b>,
     pub settings: &'b mut Settings,
     pub icon_request_sender: Sender<IconRequest>,
+    pub clipboard: &'b mut ClipboardContainer,
 }
 
 pub fn create_root_menu_item(
@@ -180,7 +177,7 @@ impl Menu {
     }
 
     pub fn open_load_file_selector(
-        &self,
+        &mut self,
         resource_manager: &ResourceManager,
         ui: &mut UserInterface,
     ) {
@@ -219,6 +216,7 @@ impl Menu {
             &entry.selection,
             &mut *entry.controller,
             ctx.engine,
+            ctx.clipboard,
         );
 
         self.utils_menu.handle_ui_message(
@@ -229,10 +227,11 @@ impl Menu {
         self.file_menu.handle_ui_message(
             message,
             &self.message_sender,
-            Some(entry),
+            entry,
             ctx.engine,
             &mut ctx.panels,
             ctx.icon_request_sender.clone(),
+            ctx.settings,
         );
         self.view_menu.handle_ui_message(
             message,

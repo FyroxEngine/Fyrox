@@ -38,9 +38,9 @@
 //! update is the final step before finally applying the modification to a tile map.
 
 use super::*;
-use crate::core::{algebra::Vector2, color::Color, log::Log};
+use crate::core::{algebra::Vector2, color::Color};
 use fxhash::FxHashMap;
-use fyrox_core::swap_hash_map_entry;
+use fyrox_core::{err, swap_hash_map_entry};
 use std::{
     borrow::Cow,
     collections::hash_map::Entry,
@@ -288,7 +288,7 @@ impl TileDataUpdate {
         match self {
             TileDataUpdate::DoNothing => (),
             TileDataUpdate::Erase => {
-                Log::err("Tile data swap error");
+                err!("Tile data swap error");
                 *self = Self::DoNothing;
             }
             TileDataUpdate::MaterialTile(tile_data) => std::mem::swap(tile_data, data),
@@ -334,11 +334,11 @@ impl TileDataUpdate {
                 }
             },
             TileDataUpdate::TransformSet(_) => {
-                Log::err("Tile data swap error");
+                err!("Tile data swap error");
                 *self = Self::DoNothing;
             }
             TileDataUpdate::Material(_) => {
-                Log::err("Tile data swap error");
+                err!("Tile data swap error");
                 *self = Self::DoNothing;
             }
         }

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::controller::SceneController;
 use crate::{
     command::{Command, CommandGroup, SetPropertyCommand},
     fyrox::{
@@ -31,18 +32,19 @@ use crate::{
         gui::inspector::PropertyChanged,
         scene::{SceneContainer, graph::Graph, node::Node},
     },
-    message::MessageSender,
-    scene::{
+    game_scene::{
         EntityInfo, GameScene, SelectionContainer,
         commands::{ChangeSelectionCommand, GameSceneContext, graph::DeleteSubGraphCommand},
-        controller::SceneController,
     },
+    message::MessageSender,
     utils,
 };
+use fyrox::scene::node::NodeTrait;
 
 #[derive(Debug, Default, Clone, Eq)]
 pub struct GraphSelection {
     pub nodes: Vec<Handle<Node>>,
+    pub flags: u32,
 }
 
 impl SelectionContainer for GraphSelection {
@@ -58,12 +60,11 @@ impl SelectionContainer for GraphSelection {
     ) {
         let game_scene = some_or_return!(controller.downcast_ref::<GameScene>());
         let scene = &scenes[game_scene.scene];
-        if let Some(node) = self
-            .nodes
-            .first()
-            .and_then(|handle| scene.graph.try_get_node(*handle).ok())
+        if let Some(first) = self.nodes.first()
+            && let Ok(node) = scene.graph.try_get_node(*first)
         {
             (callback)(EntityInfo {
+                selection_entity: first,
                 entity: node.inner_ref(),
                 has_inheritance_parent: node.has_inheritance_parent(),
                 read_only: false,
@@ -143,15 +144,10 @@ impl SelectionContainer for GraphSelection {
         }
 
         // Change selection first.
-        let mut command_group = CommandGroup::from(vec![Command::new(
-            ChangeSelectionCommand::new(Default::default()),
-        )]);
-
         let root_nodes = graph.root_nodes(selection.nodes());
-        for root_node in root_nodes {
-            command_group.push(DeleteSubGraphCommand::new(root_node));
-        }
-
+        let command_group = CommandGroup::new()
+            .with(ChangeSelectionCommand::new(Default::default()))
+            .with_many(root_nodes.into_iter().map(DeleteSubGraphCommand::new));
         Some(Command::new(command_group))
     }
 }
@@ -166,6 +162,7 @@ impl GraphSelection {
     pub fn from_list(nodes: Vec<Handle<Node>>) -> Self {
         Self {
             nodes: nodes.into_iter().filter(|h| h.is_some()).collect(),
+            flags: 0,
         }
     }
 
@@ -174,9 +171,13 @@ impl GraphSelection {
         if node.is_none() {
             Self {
                 nodes: Default::default(),
+                flags: 0,
             }
         } else {
-            Self { nodes: vec![node] }
+            Self {
+                nodes: vec![node],
+                flags: 0,
+            }
         }
     }
 
@@ -199,6 +200,16 @@ impl GraphSelection {
 
     pub fn extend(&mut self, other: &GraphSelection) {
         self.nodes.extend_from_slice(&other.nodes)
+    }
+
+    pub fn try_get_first<'a, T: NodeTrait>(&self, graph: &'a Graph) -> Option<&'a T> {
+        self.nodes()
+            .iter()
+            .find_map(move |h| graph.try_get_of_type::<T>(*h).ok())
+    }
+
+    pub fn contains_type<T: NodeTrait>(&self, graph: &Graph) -> bool {
+        self.try_get_first::<T>(graph).is_some()
     }
 
     pub fn global_rotation_position(

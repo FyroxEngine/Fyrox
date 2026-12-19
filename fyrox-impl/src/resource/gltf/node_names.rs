@@ -19,12 +19,12 @@
 // SOFTWARE.
 
 use crate::core::NameProvider;
-use crate::core::log::Log;
 use crate::core::pool::Handle;
 use crate::fxhash::{FxHashMap, FxHashSet};
 use crate::graph::SceneGraph;
 use crate::scene::graph::Graph;
 use crate::scene::node::Node;
+use fyrox_core::err;
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -62,13 +62,13 @@ pub fn resolve_name_conflicts(path: &Path, graph: &mut Graph) {
     let mut name_set: FxHashSet<&str> = FxHashSet::default();
     for node in graph.linear_iter() {
         if !name_set.insert(node.name()) {
-            Log::err(format!(
+            err!(
                 "A node with existing name {} was found during the load of {} resource! \
                     Do **NOT IGNORE** this message, please fix names in your model, otherwise \
                     engine won't be able to correctly restore data from your resource!",
                 node.name(),
                 path.display()
-            ));
+            );
         }
     }
 }

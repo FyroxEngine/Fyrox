@@ -30,7 +30,7 @@ use fyrox_ui::{
     BuildContext, HorizontalAlignment, Orientation, Thickness, UserInterface,
     border::BorderBuilder,
     button::{ButtonBuilder, ButtonMessage},
-    core::{SafeLock, parking_lot::Mutex, pool::Handle},
+    core::{MutexSafeLock, parking_lot::Mutex, pool::Handle},
     grid::{Column, GridBuilder, Row},
     image::ImageBuilder,
     message::UiMessage,
@@ -131,7 +131,7 @@ impl BuildWindow {
                                                 })
                                                 .with_clip_to_bounds(false),
                                         )
-                                        .with_opt_texture(progress_image)
+                                        .with_opt_texture(progress_image.into())
                                         .build(ctx);
                                         progress_indicator
                                     }),

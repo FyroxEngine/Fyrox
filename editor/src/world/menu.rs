@@ -18,10 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::controller::SceneController;
 use crate::world::create::EntityCreatorMode;
 use crate::{
-    Engine, Message, PasteCommand,
-    command::{Command, CommandGroup},
+    Engine, Message,
+    command::CommandGroup,
     fyrox::{
         asset::untyped::UntypedResource,
         core::{
@@ -45,21 +46,21 @@ use crate::{
             window::{WindowAlignment, WindowMessage},
         },
     },
-    make_save_file_selector,
-    menu::{create_menu_item, create_menu_item_shortcut},
-    message::MessageSender,
-    scene::{
+    game_scene::{
         GameScene, Selection,
         commands::{
             RevertSceneNodePropertyCommand,
             graph::{SetGraphRootCommand, SetNodeTransformCommand},
         },
-        controller::SceneController,
     },
+    make_save_file_selector,
+    menu::{create_menu_item, create_menu_item_shortcut},
+    message::MessageSender,
     settings::Settings,
     utils,
     world::WorldViewerItemContextMenu,
 };
+use fyrox::gui::clipboard::ClipboardContainer;
 use std::{any::TypeId, path::PathBuf};
 
 pub struct SceneNodeContextMenu {
@@ -75,6 +76,7 @@ pub struct SceneNodeContextMenu {
     paste: Handle<MenuItem>,
     make_root: Handle<MenuItem>,
     open_asset: Handle<MenuItem>,
+    show_asset: Handle<MenuItem>,
     reset_inheritable_properties: Handle<MenuItem>,
 }
 
@@ -106,6 +108,7 @@ fn resource_path_of_first_selected_node(
 }
 
 impl SceneNodeContextMenu {
+    pub const MENU: Uuid = uuid!("0d5fe0b6-a704-4c3b-ac4e-c568e67c5f0c");
     pub const CREATE_CHILD: Uuid = uuid!("a5720895-4206-43aa-9dea-dcdccfcdd73a");
     pub const DELETE: Uuid = uuid!("fc272ecf-1c4f-44d0-bbf1-2e21c8d9ecd2");
     pub const COPY: Uuid = uuid!("50626c7b-b50f-4547-873c-a11b4125cdd5");
@@ -114,6 +117,7 @@ impl SceneNodeContextMenu {
     pub const REPLACE_WITH: Uuid = uuid!("92163075-4d90-4b39-ba9d-af0ebaf62348");
     pub const SET_AS_ROOT: Uuid = uuid!("689adb98-7603-4576-a0ab-3f48c2d57d22");
     pub const OPEN_PARENT_PREFAB: Uuid = uuid!("99903c9e-d7ac-49bd-9ee3-3bbd8536f595");
+    pub const SHOW_PREFAB: Uuid = uuid!("9f14050a-d909-47b3-b75c-6dd00ec56041");
     pub const SAVE_AS_PREFAB: Uuid = uuid!("82a70cff-b536-46fb-83c0-4a886585d871");
     pub const RESET_INHERITABLE: Uuid = uuid!("95c6437f-dc23-4ec1-9490-d35f0864f027");
     pub const SAVE_AS_PREFAB_FILE_SELECTOR: Uuid = uuid!("5d438037-a4be-4d70-a830-138185e1a049");
@@ -125,120 +129,135 @@ impl SceneNodeContextMenu {
         let paste;
         let make_root;
         let open_asset;
+        let show_asset;
         let reset_inheritable_properties;
         let create_parent;
         let create_child;
         let replace_with;
-
         let menu = ContextMenuBuilder::new(
-            PopupBuilder::new(WidgetBuilder::new().with_visibility(false))
-                .with_content(
-                    StackPanelBuilder::new(
-                        WidgetBuilder::new()
-                            .with_child({
-                                create_child = MenuItemBuilder::new(
-                                    WidgetBuilder::new().with_min_size(Vector2::new(120.0, 22.0)),
-                                )
-                                    .with_content(MenuItemContent::text("Create Child Node..."))
-                                    .build(ctx);
-                                create_child
-                            })
-                            .with_child({
-                                delete_selection = create_menu_item_shortcut(
-                                    "Delete Node(s)",
-                                    None,
-                                    Self::DELETE,
-                                    "Del",
-                                    vec![],
-                                    ctx,
-                                );
-                                delete_selection
-                            })
-                            .with_child(menu::make_menu_splitter(ctx))
-                            .with_child({
-                                copy_selection = create_menu_item_shortcut(
-                                    "Copy Node(s)",
-                                    None,
-                                    Self::COPY,
-                                    "Ctrl+C",
-                                    vec![],
-                                    ctx,
-                                );
-                                copy_selection
-                            })
-                            .with_child({
-                                paste = create_menu_item(
-                                    "Paste As Child Node",
-                                    Self::PASTE_AS_CHILD,
-                                    vec![],
-                                    ctx,
-                                );
-                                paste
-                            })
-                            .with_child(menu::make_menu_splitter(ctx))
-                            .with_child({
-                                create_parent = MenuItemBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_id(Self::CREATE_PARENT)
-                                        .with_min_size(Vector2::new(120.0, 22.0)),
-                                )
-                                    .with_content(MenuItemContent::text("Create Parent Node..."))
-                                    .build(ctx);
-                                create_parent
-                            })
-                            .with_child({
-                                replace_with = MenuItemBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_id(Self::REPLACE_WITH)
-                                        .with_min_size(Vector2::new(120.0, 22.0)),
-                                )
-                                    .with_content(MenuItemContent::text("Replace With Node..."))
-                                    .build(ctx);
-                                replace_with
-                            })
-                            .with_child({
-                                make_root = create_menu_item(
-                                    "Set As Root Node",
-                                    Self::SET_AS_ROOT,
-                                    vec![],
-                                    ctx,
-                                );
-                                make_root
-                            })
-                            .with_child(menu::make_menu_splitter(ctx))
-                            .with_child({
-                                open_asset = create_menu_item(
-                                    "Open Parent Prefab",
-                                    Self::OPEN_PARENT_PREFAB,
-                                    vec![],
-                                    ctx,
-                                );
-                                open_asset
-                            })
-                            .with_child({
-                                save_as_prefab = create_menu_item(
-                                    "Save Node(s) As Prefab...",
-                                    Self::SAVE_AS_PREFAB,
-                                    vec![],
-                                    ctx,
-                                );
-                                save_as_prefab
-                            })
-                            .with_child({
-                                reset_inheritable_properties = create_menu_item(
-                                    "Reset Inheritable Properties",
-                                    Self::RESET_INHERITABLE,
-                                    vec![],
-                                    ctx,
-                                );
-                                reset_inheritable_properties
-                            }),
-                    )
-                        .build(ctx),
+            PopupBuilder::new(
+                WidgetBuilder::new()
+                    .with_id(Self::MENU)
+                    .with_visibility(false),
+            )
+            .with_content(
+                StackPanelBuilder::new(
+                    WidgetBuilder::new()
+                        .with_child({
+                            create_child = MenuItemBuilder::new(
+                                WidgetBuilder::new()
+                                    .with_id(Self::CREATE_CHILD)
+                                    .with_min_size(Vector2::new(120.0, 22.0)),
+                            )
+                            .with_content(MenuItemContent::text("Create Child Node..."))
+                            .build(ctx);
+                            create_child
+                        })
+                        .with_child({
+                            delete_selection = create_menu_item_shortcut(
+                                "Delete Node(s)",
+                                None,
+                                Self::DELETE,
+                                "Del",
+                                vec![],
+                                ctx,
+                            );
+                            delete_selection
+                        })
+                        .with_child(menu::make_menu_splitter(ctx))
+                        .with_child({
+                            copy_selection = create_menu_item_shortcut(
+                                "Copy Node(s)",
+                                None,
+                                Self::COPY,
+                                "Ctrl+C",
+                                vec![],
+                                ctx,
+                            );
+                            copy_selection
+                        })
+                        .with_child({
+                            paste = create_menu_item(
+                                "Paste As Child Node",
+                                Self::PASTE_AS_CHILD,
+                                vec![],
+                                ctx,
+                            );
+                            paste
+                        })
+                        .with_child(menu::make_menu_splitter(ctx))
+                        .with_child({
+                            create_parent = MenuItemBuilder::new(
+                                WidgetBuilder::new()
+                                    .with_id(Self::CREATE_PARENT)
+                                    .with_min_size(Vector2::new(120.0, 22.0)),
+                            )
+                            .with_content(MenuItemContent::text("Create Parent Node..."))
+                            .build(ctx);
+                            create_parent
+                        })
+                        .with_child({
+                            replace_with = MenuItemBuilder::new(
+                                WidgetBuilder::new()
+                                    .with_id(Self::REPLACE_WITH)
+                                    .with_min_size(Vector2::new(120.0, 22.0)),
+                            )
+                            .with_content(MenuItemContent::text("Replace With Node..."))
+                            .build(ctx);
+                            replace_with
+                        })
+                        .with_child({
+                            make_root = create_menu_item(
+                                "Set As Root Node",
+                                Self::SET_AS_ROOT,
+                                vec![],
+                                ctx,
+                            );
+                            make_root
+                        })
+                        .with_child(menu::make_menu_splitter(ctx))
+                        .with_child({
+                            open_asset = create_menu_item(
+                                "Open Parent Prefab",
+                                Self::OPEN_PARENT_PREFAB,
+                                vec![],
+                                ctx,
+                            );
+                            open_asset
+                        })
+                        .with_child({
+                            show_asset = create_menu_item(
+                                "Show Prefab In Asset Browser",
+                                Self::SHOW_PREFAB,
+                                vec![],
+                                ctx,
+                            );
+                            show_asset
+                        })
+                        .with_child({
+                            save_as_prefab = create_menu_item(
+                                "Save Node(s) As Prefab...",
+                                Self::SAVE_AS_PREFAB,
+                                vec![],
+                                ctx,
+                            );
+                            save_as_prefab
+                        })
+                        .with_child({
+                            reset_inheritable_properties = create_menu_item(
+                                "Reset Inheritable Properties",
+                                Self::RESET_INHERITABLE,
+                                vec![],
+                                ctx,
+                            );
+                            reset_inheritable_properties
+                        }),
                 )
-                .with_restrict_picking(false),
+                .build(ctx),
+            )
+            .with_restrict_picking(false),
         )
-            .build(ctx);
+        .build(ctx);
         let menu = RcUiNodeHandle::new(menu, ctx.sender());
 
         for item in [create_child, create_parent, replace_with] {
@@ -258,6 +277,7 @@ impl SceneNodeContextMenu {
             paste,
             make_root,
             open_asset,
+            show_asset,
             reset_inheritable_properties,
             create_child_menu: create_child,
             create_parent_menu: create_parent,
@@ -273,35 +293,30 @@ impl SceneNodeContextMenu {
         engine: &mut Engine,
         sender: &MessageSender,
         settings: &Settings,
+        clipboard: &mut ClipboardContainer,
     ) {
         if let Some(game_scene) = controller.downcast_mut::<GameScene>() {
             if let Some(MenuItemMessage::Click) = message.data::<MenuItemMessage>() {
                 if message.destination() == self.delete_selection {
                     if let Some(delete_command) =
-                        editor_selection.make_delete_selection_command(game_scene, engine) {
+                        editor_selection.make_delete_selection_command(game_scene, engine)
+                    {
                         if settings.general.show_node_removal_dialog
-                            && let Some(refs) = game_scene.selection_external_refs(editor_selection, engine)
+                            && let Some(refs) =
+                                game_scene.selection_external_refs(editor_selection, engine)
                         {
-                            sender.send(Message::OpenNodeRemovalDialog { delete_command, refs });
+                            sender.send(Message::OpenNodeRemovalDialog {
+                                delete_command,
+                                refs,
+                            });
                         } else {
                             sender.send(Message::DoCommand(delete_command));
                         }
                     }
                 } else if message.destination() == self.copy_selection {
-                    if let Some(graph_selection) = editor_selection.as_graph() {
-                        game_scene.clipboard.fill_from_selection(
-                            graph_selection,
-                            game_scene.scene,
-                            engine,
-                        );
-                    }
+                    game_scene.copy_selection_to_clipboard(editor_selection, clipboard, engine);
                 } else if message.destination() == self.paste {
-                    if let Some(graph_selection) = editor_selection.as_graph()
-                        && let Some(first) = graph_selection.nodes.first()
-                        && !game_scene.clipboard.is_empty()
-                    {
-                        sender.do_command(PasteCommand::new(*first));
-                    }
+                    game_scene.paste_from_clipboard(sender, editor_selection, clipboard);
                 } else if message.destination() == self.save_as_prefab {
                     let ui = engine.user_interfaces.first_mut();
 
@@ -331,20 +346,18 @@ impl SceneNodeContextMenu {
                     if let Some(graph_selection) = editor_selection.as_graph()
                         && let Some(first) = graph_selection.nodes.first()
                     {
-                        let commands = CommandGroup::from(vec![
-                            Command::new(SetNodeTransformCommand::new(
+                        let commands = CommandGroup::new()
+                            .with(SetNodeTransformCommand::new(
                                 *first,
                                 engine.scenes[game_scene.scene].graph[*first]
                                     .local_transform()
                                     .clone(),
                                 Default::default(),
-                            )),
-                            Command::new(SetGraphRootCommand {
+                            ))
+                            .with(SetGraphRootCommand {
                                 root: *first,
                                 link_scheme: Default::default(),
-                            }),
-                        ]);
-
+                            });
                         sender.do_command(commands);
                     }
                 } else if message.destination() == self.open_asset {
@@ -354,20 +367,24 @@ impl SceneNodeContextMenu {
                     {
                         sender.send(Message::LoadScene(path));
                     }
+                } else if message.destination() == self.show_asset {
+                    if let Some(path) =
+                        resource_path_of_first_selected_node(editor_selection, game_scene, engine)
+                    {
+                        sender.send(Message::ShowInAssetBrowser(path));
+                    }
                 } else if message.destination() == self.reset_inheritable_properties {
                     if let Some(graph_selection) = editor_selection.as_graph() {
                         let scene = &engine.scenes[game_scene.scene];
-                        let mut commands = Vec::new();
+                        let mut commands = CommandGroup::new();
                         for node_handle in graph_selection.nodes.iter() {
                             if let Ok(node) = scene.graph.try_get_node(*node_handle) {
                                 (node as &dyn Reflect).enumerate_fields_recursively(
                                     &mut |path, _, val| {
                                         if val.as_inheritable_variable().is_some() {
-                                            commands.push(Command::new(
-                                                RevertSceneNodePropertyCommand::new(
-                                                    path.to_string(),
-                                                    *node_handle,
-                                                ),
+                                            commands.push(RevertSceneNodePropertyCommand::new(
+                                                path.to_string(),
+                                                *node_handle,
                                             ));
                                         }
                                     },
@@ -375,7 +392,7 @@ impl SceneNodeContextMenu {
                                 )
                             }
                         }
-                        sender.do_command(CommandGroup::from(commands));
+                        sender.do_command(commands);
                     }
                 } else if message.destination() == self.create_child_menu {
                     sender.send(Message::OpenEntityCreator(EntityCreatorMode::CreateChild));
@@ -391,12 +408,6 @@ impl SceneNodeContextMenu {
                 if message.destination() == self.menu.handle() {
                     self.placement_target = *target;
 
-                    // Check if there's something to paste and deactivate "Paste" if nothing.
-                    engine.user_interfaces.first_mut().send(
-                        self.paste,
-                        WidgetMessage::Enabled(!game_scene.clipboard.is_empty()),
-                    );
-
                     engine.user_interfaces.first().send(
                         self.open_asset,
                         WidgetMessage::Enabled(
@@ -405,8 +416,14 @@ impl SceneNodeContextMenu {
                                 game_scene,
                                 engine,
                             )
-                                .is_some_and(|p| utils::is_native_scene(&p)),
+                            .is_some_and(|p| utils::is_native_scene(&p)),
                         ),
+                    );
+
+                    // Check if there's something to paste and deactivate "Paste" if nothing.
+                    engine.user_interfaces.first_mut().send(
+                        self.paste,
+                        WidgetMessage::Enabled(controller.can_be_pasted(clipboard)),
                     );
                 }
             } else if let Some(FileSelectorMessage::Commit(path)) = message.data()

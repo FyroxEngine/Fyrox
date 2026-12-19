@@ -84,7 +84,9 @@ impl GlBuffer {
             server.gl.bind_buffer(gl_kind, Some(id));
             #[cfg(not(target_arch = "wasm32"))]
             if server.gl.supports_debug() && server.named_objects.get() {
-                server.gl.object_label(glow::BUFFER, id.0.get(), Some(name));
+                server
+                    .gl
+                    .object_label(glow::BUFFER, id.0.get(), Some(format!("[Buffer] {name}")));
             }
             if size > 0 {
                 server.gl.buffer_data_size(gl_kind, size as i32, gl_usage);

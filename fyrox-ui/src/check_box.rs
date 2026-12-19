@@ -336,13 +336,13 @@ impl CheckBoxBuilder {
     /// Finishes check box building and adds it to the user interface.
     pub fn build(self, ctx: &mut BuildContext) -> Handle<CheckBox> {
         let check_mark = self.check_mark.unwrap_or_else(|| {
-            let size = *ctx.style.property(CheckBox::CHECK_MARK_SIZE);
+            let size = ctx.style.get_or_default(CheckBox::CHECK_MARK_SIZE);
             BorderBuilder::new(
                 WidgetBuilder::new()
                     .with_background(ctx.style.property(Style::BRUSH_BRIGHT_BLUE))
                     .with_child(
                         ImageBuilder::new(WidgetBuilder::new().with_width(size).with_height(size))
-                            .with_opt_texture(resources::CHECK.clone())
+                            .with_texture(resources::CHECK.resource())
                             .build(ctx),
                     ),
             )

@@ -51,7 +51,7 @@ impl PropertyEditorDefinition for HotKeyPropertyEditorDefinition {
         let value = ctx.property_info.cast_value::<HotKey>()?;
         Ok(PropertyEditorInstance::simple(
             HotKeyEditorBuilder::new(WidgetBuilder::new().with_margin(Thickness::uniform(1.0)))
-                .with_value(value.clone())
+                .with_value(*value)
                 .build(ctx.build_context),
         ))
     }
@@ -63,7 +63,7 @@ impl PropertyEditorDefinition for HotKeyPropertyEditorDefinition {
         let value = ctx.property_info.cast_value::<HotKey>()?;
         Ok(Some(UiMessage::for_widget(
             ctx.instance,
-            HotKeyEditorMessage::Value(value.clone()),
+            HotKeyEditorMessage::Value(*value),
         )))
     }
 
@@ -74,7 +74,7 @@ impl PropertyEditorDefinition for HotKeyPropertyEditorDefinition {
             return Some(PropertyChanged {
                 name: ctx.name.to_string(),
 
-                action: FieldAction::object(value.clone()),
+                action: FieldAction::object(*value),
             });
         }
         None

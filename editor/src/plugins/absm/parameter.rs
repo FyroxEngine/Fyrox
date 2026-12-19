@@ -48,6 +48,7 @@ use crate::{
     message::MessageSender,
     plugins::absm::command::fetch_machine,
 };
+use fyrox::core::err;
 use fyrox::gui::Thickness;
 use fyrox::gui::inspector::Inspector;
 use fyrox::gui::window::Window;
@@ -102,6 +103,7 @@ impl ParameterPanel {
         let inspector_context = parameters
             .map(|parameters| {
                 InspectorContext::from_object(InspectorContextArgs {
+                    root_object: parameters,
                     object: parameters,
                     ctx: &mut ui.build_ctx(),
                     definition_container: self.property_editors.clone(),
@@ -132,13 +134,14 @@ impl ParameterPanel {
         if let Err(sync_errors) = ctx.sync(
             parameters,
             ui,
+            parameters,
             0,
             true,
             Default::default(),
             Default::default(),
         ) {
             for error in sync_errors {
-                Log::err(format!("Failed to sync property. Reason: {error:?}"))
+                err!("Failed to sync property. Reason: {error:?}")
             }
         }
     }

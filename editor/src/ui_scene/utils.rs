@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use crate::{
-    command::{Command, CommandGroup},
+    command::CommandGroup,
     fyrox::{
         asset::manager::ResourceManager,
         core::{
@@ -35,13 +35,14 @@ use crate::{
             text::Text, window::Window,
         },
     },
+    game_scene::{Selection, commands::ChangeSelectionCommand},
     message::MessageSender,
-    scene::{Selection, commands::ChangeSelectionCommand},
     scene_item_icon,
     ui_scene::{
         commands::graph::{AddUiPrefabCommand, LinkWidgetsCommand, SetWidgetChildPosition},
         selection::UiSelection,
     },
+    world,
     world::{SceneItemIcon, WorldViewerDataProvider, item::DropAnchor},
 };
 use std::{borrow::Cow, path::Path, path::PathBuf};
@@ -49,7 +50,7 @@ use std::{borrow::Cow, path::Path, path::PathBuf};
 pub fn make_widget_name(node: &UiNode, resource_manager: &ResourceManager) -> String {
     let type_name = make_pretty_type_name(node.inner_ref().type_info_ref().type_name);
     if let Some(resource) = node.resource()
-        && let Some(path) = resource_manager.resource_path(resource)
+        && let Some(path) = resource_manager.resource_path(resource.as_ref())
         && let Some(file_name) = path.file_name()
     {
         format!("{} [{}] <{}>", node.name(), type_name, file_name.display())
@@ -195,6 +196,10 @@ impl WorldViewerDataProvider for UiSceneWorldViewerDataProvider<'_> {
         }
     }
 
+    fn selection_flags(&self) -> u32 {
+        self.selection.as_ui().map(|s| s.flags).unwrap_or_default()
+    }
+
     fn on_change_hierarchy_request(
         &self,
         child: ErasedHandle,
@@ -263,16 +268,14 @@ impl WorldViewerDataProvider for UiSceneWorldViewerDataProvider<'_> {
 
                 let sub_graph = self.ui.take_reserve_sub_graph(instance);
 
-                let group = vec![
-                    Command::new(AddUiPrefabCommand::new(sub_graph)),
-                    Command::new(LinkWidgetsCommand::new(instance, node.into())),
+                let group = CommandGroup::new()
+                    .with(AddUiPrefabCommand::new(sub_graph))
+                    .with(LinkWidgetsCommand::new(instance, node.into()))
                     // We also want to select newly instantiated model.
-                    Command::new(ChangeSelectionCommand::new(Selection::new(
+                    .with(ChangeSelectionCommand::new(Selection::new(
                         UiSelection::single_or_empty(instance),
-                    ))),
-                ];
-
-                self.sender.do_command(CommandGroup::from(group));
+                    )));
+                self.sender.do_command(group);
             }
         }
     }
@@ -281,14 +284,17 @@ impl WorldViewerDataProvider for UiSceneWorldViewerDataProvider<'_> {
         Default::default()
     }
 
-    fn on_selection_changed(&self, selection: &[ErasedHandle]) {
+    fn on_selection_changed(&self, selection: &[ErasedHandle], from_tree: bool) {
         let mut new_selection = Selection::new_empty();
         for &selected_item in selection {
             match new_selection.as_ui_mut() {
                 Some(selection) => selection.insert_or_exclude(selected_item.into()),
                 None => {
-                    new_selection =
-                        Selection::new(UiSelection::single_or_empty(selected_item.into()));
+                    let mut selection = UiSelection::single_or_empty(selected_item.into());
+                    if from_tree {
+                        selection.flags = world::TREE_SELECTION_FLAG;
+                    }
+                    new_selection = Selection::new(selection);
                 }
             }
         }

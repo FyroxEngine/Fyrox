@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::entry::EditorSceneEntry;
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Message, Mode,
     asset::{
@@ -33,7 +35,7 @@ use crate::{
     fyrox::{
         asset::{event::ResourceEvent, manager::ResourceManager, options::BaseImportOptions},
         core::{
-            SafeLock, append_extension, color::Color, err, futures::executor::block_on, log::Log,
+            append_extension, color::Color, err, futures::executor::block_on, log::Log,
             make_relative_path, ok_or_continue, pool::Handle, some_or_continue,
         },
         engine::Engine,
@@ -57,14 +59,15 @@ use crate::{
             wrap_panel::{WrapPanel, WrapPanelBuilder},
         },
     },
+    game_scene::{Selection, commands::ChangeSelectionCommand},
     load_image,
     message::MessageSender,
     plugin::EditorPluginsContainer,
     plugins::inspector::InspectorPlugin,
     preview::PreviewPanel,
-    scene::{Selection, commands::ChangeSelectionCommand, container::EditorSceneEntry},
     utils::window_content,
 };
+use fyrox::core::rwlock::RwLockSafeLock;
 use menu::AssetItemContextMenu;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
@@ -82,7 +85,7 @@ mod dependency;
 pub mod item;
 pub mod menu;
 pub mod preview;
-mod selection;
+pub mod selection;
 pub mod selector;
 
 fn open_in_explorer<P: AsRef<Path>>(path: P) {
@@ -143,8 +146,7 @@ pub struct AssetBrowser {
 }
 
 fn is_path_in_registry(path: &Path, resource_manager: &ResourceManager) -> bool {
-    let rm_state = resource_manager.state();
-    let registry = rm_state.resource_registry.safe_lock();
+    let registry = resource_manager.resource_registry.safe_read();
     if let Some(registry_directory) = registry.directory()
         && let Ok(canonical_registry_path) = registry_directory.canonicalize()
         && let Ok(canonical_path) = path.canonicalize()
@@ -166,9 +168,8 @@ fn is_supported_resource(ext: &OsStr, resource_manager: &ResourceManager) -> boo
     };
 
     resource_manager
-        .state()
         .loaders
-        .safe_lock()
+        .safe_read()
         .iter()
         .any(|loader| loader.supports_extension(ext))
 }
@@ -223,16 +224,12 @@ fn try_move_resource(
 impl AssetBrowser {
     pub fn new(engine: &mut Engine) -> Self {
         let (sender, receiver) = std::sync::mpsc::channel();
-        engine
-            .resource_manager
-            .state()
-            .event_broadcaster
-            .add(sender);
+        engine.resource_manager.event_broadcaster.add(sender);
 
         let ctx = &mut engine.user_interfaces.first_mut().build_ctx();
 
         let add_resource = ImageButtonBuilder::default()
-            .with_image(load_image!("../../resources/add.png"))
+            .with_image(load_image!("../../resources/add.png").into())
             .with_image_color(Color::GREEN)
             .with_tab_index(Some(1))
             .with_tooltip("Add New Resource")
@@ -241,14 +238,14 @@ impl AssetBrowser {
         let refresh = ImageButtonBuilder::default()
             .with_image_color(Color::DEEP_SKY_BLUE)
             .on_column(1)
-            .with_image(load_image!("../../resources/reimport.png"))
+            .with_image(load_image!("../../resources/reimport.png").into())
             .with_tooltip("Refresh")
             .with_tab_index(Some(1))
             .build_button(ctx);
 
         let resave_resources = ImageButtonBuilder::default()
             .on_column(2)
-            .with_image(load_image!("../../resources/resave.png"))
+            .with_image(load_image!("../../resources/resave.png").into())
             .with_tooltip(
                 "Resave All Native Resources\n\
             Use for assets migration from the previous versions of the engine",
@@ -266,6 +263,7 @@ impl AssetBrowser {
 
         let toolbar = GridBuilder::new(
             WidgetBuilder::new()
+                .with_margin(Thickness::uniform(2.0))
                 .with_child(add_resource)
                 .with_child(refresh)
                 .with_child(resave_resources)
@@ -315,6 +313,7 @@ impl AssetBrowser {
                                 .with_content({
                                     content_panel = WrapPanelBuilder::new(
                                         WidgetBuilder::new()
+                                            .with_margin(Thickness::uniform(4.0))
                                             .with_horizontal_alignment(HorizontalAlignment::Left)
                                             .with_vertical_alignment(VerticalAlignment::Top),
                                     )
@@ -352,11 +351,12 @@ impl AssetBrowser {
         )
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("AssetBrowser"))
-            .with_title(WindowTitle::text("Asset Browser"))
-            .with_tab_label("Asset Browser")
-            .with_content(docking_manager)
-            .build(ctx);
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::ASSET_BROWSER_TILE))
+                .with_title(WindowTitle::text("Asset Browser"))
+                .with_tab_label("Asset Browser")
+                .with_content(docking_manager)
+                .build(ctx);
 
         let context_menu = AssetItemContextMenu::new(ctx);
 
@@ -480,7 +480,7 @@ impl AssetBrowser {
             if path.exists() {
                 Log::verify(watcher.watch(path, RecursiveMode::NonRecursive));
             } else {
-                Log::err(format!("cannot watch non-existing path {path:?}"));
+                err!("cannot watch non-existing path {path:?}");
             }
         }
 
@@ -563,8 +563,8 @@ impl AssetBrowser {
             let working_dir = resource_manager.registry_folder();
             if path == working_dir {
                 let built_in_resources = resource_manager
-                    .state()
                     .built_in_resources
+                    .inner()
                     .keys()
                     .cloned()
                     .collect::<Vec<_>>();
@@ -671,7 +671,15 @@ impl AssetBrowser {
                     src_item_path,
                     dest_dir,
                 } => {
-                    if let (Some(file_name), true) =
+                    if entry.path.as_ref().is_some_and(|p| {
+                        if let (Ok(a), Ok(b)) = (p.canonicalize(), src_item_path.canonicalize()) {
+                            a == b
+                        } else {
+                            true
+                        }
+                    }) {
+                        err!("Cannot move a resource, because it is being edited!");
+                    } else if let (Some(file_name), true) =
                         (src_item_path.file_name(), src_item_path.is_file())
                     {
                         try_move_resource(
@@ -742,8 +750,8 @@ impl AssetBrowser {
                 self.clear_assets(ui);
                 let search_text = search_text.to_lowercase();
 
-                let registry = engine.resource_manager.state().resource_registry.clone();
-                let registry = registry.safe_lock();
+                let registry = engine.resource_manager.resource_registry.clone();
+                let registry = registry.safe_read();
                 let mut paths = Vec::new();
                 for resource_path in registry.inner().values() {
                     let file_stem = some_or_continue!(
@@ -810,8 +818,7 @@ impl AssetBrowser {
                     extension: &OsStr,
                     resource_manager: &ResourceManager,
                 ) -> Option<Box<dyn BaseImportOptions>> {
-                    let rm_state = resource_manager.state();
-                    let loaders = rm_state.loaders.safe_lock();
+                    let loaders = resource_manager.loaders.safe_read();
                     for loader in loaders.iter() {
                         if loader.supports_extension(&extension.to_string_lossy()) {
                             return loader.default_import_options();
@@ -838,7 +845,7 @@ impl AssetBrowser {
                             if let Ok(resource) =
                                 block_on(engine.resource_manager.request_untyped(path))
                             {
-                                engine.resource_manager.state().reload_resource(resource);
+                                engine.resource_manager.reload_resource(resource);
                             }
                         }
                     }
@@ -849,18 +856,19 @@ impl AssetBrowser {
             && !message.handled()
             && let MouseButton::Back = *button
         {
-            let mut parent_folder = self
-                .current_path
-                .parent()
-                .map(|p| p.to_path_buf())
-                .unwrap_or_else(|| PathBuf::from("./"));
-            if parent_folder == Path::new("") {
-                parent_folder = PathBuf::from("./");
+            let registry_folder = engine
+                .resource_manager
+                .registry_folder()
+                .canonicalize()
+                .unwrap_or_default();
+            let current_path = self.current_path.canonicalize().unwrap_or_default();
+            if let Ok(relative_path) = current_path.strip_prefix(registry_folder)
+                && !relative_path.is_empty()
+                && let Some(parent_folder) = current_path.parent()
+            {
+                self.set_path(parent_folder, ui, &engine.resource_manager);
+                message.set_handled(true);
             }
-
-            self.set_path(&parent_folder, ui, &engine.resource_manager);
-
-            message.set_handled(true);
         }
     }
 

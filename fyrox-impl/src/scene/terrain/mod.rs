@@ -23,10 +23,9 @@
 use crate::{
     asset::{Resource, ResourceDataRef},
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix4, Point3, Vector2, Vector3, Vector4},
         arrayvec::ArrayVec,
-        log::Log,
         math::{Rect, aabb::AxisAlignedBoundingBox, ray::Ray, ray_rect_intersection},
         parking_lot::Mutex,
         pool::Handle,
@@ -59,7 +58,7 @@ use crate::{
     },
 };
 use fxhash::FxHashMap;
-use fyrox_core::warn;
+use fyrox_core::{err, warn};
 use fyrox_graph::SceneGraph;
 use fyrox_resource::untyped::ResourceKind;
 use half::f16;
@@ -80,7 +79,7 @@ use crate::scene::node::constructor::NodeConstructor;
 pub use brushstroke::*;
 use fyrox_graph::constructor::ConstructorProvider;
 
-use super::collider::BitMask;
+use crate::scene::bitmask::BitMask;
 
 /// Current implementation version marker.
 pub const VERSION: u8 = 0;
@@ -2256,7 +2255,7 @@ impl Terrain {
     fn start_stroke(&self, brush: Brush, stroke: &mut BrushStroke) {
         let target = brush.target;
         if brush.target == BrushTarget::HoleMask && !self.holes_enabled {
-            Log::err("Invalid brush stroke. Holes are not enabled on terrain.");
+            err!("Invalid brush stroke. Holes are not enabled on terrain.");
             return;
         }
         stroke.start_stroke(brush, self.handle(), self.texture_data(target))

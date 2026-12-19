@@ -18,21 +18,21 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::fyrox::{
-    core::{algebra::Point2, algebra::Vector2, pool::Handle, reflect::prelude::*, uuid::Uuid},
-    engine::Engine,
-    graph::SceneGraph,
-    gui::{BuildContext, UiNode},
-};
 use crate::{
-    command::{Command, CommandGroup},
+    command::CommandGroup,
+    fyrox::{
+        core::{algebra::Point2, algebra::Vector2, pool::Handle, reflect::prelude::*, uuid::Uuid},
+        engine::Engine,
+        graph::SceneGraph,
+        gui::{BuildContext, UiNode, button::Button, key::HotKey},
+    },
+    game_scene::{Selection, commands::ChangeSelectionCommand},
     interaction::{InteractionMode, make_interaction_mode_button},
     message::MessageSender,
-    scene::{Selection, commands::ChangeSelectionCommand, controller::SceneController},
+    scene::controller::SceneController,
     settings::Settings,
     ui_scene::{UiScene, commands::widget::MoveWidgetCommand},
 };
-use fyrox::gui::button::Button;
 
 #[derive(PartialEq, Reflect, Debug, Clone)]
 #[reflect(type_uuid = "05a1b439-d354-45b1-9014-10393c5ba35d")]
@@ -131,14 +131,14 @@ impl InteractionMode for MoveWidgetsInteractionMode {
                     .entries
                     .into_iter()
                     .map(|e| {
-                        Command::new(MoveWidgetCommand::new(
+                        MoveWidgetCommand::new(
                             e.widget,
                             e.initial_local_position,
                             e.new_local_position,
-                        ))
+                        )
                     })
-                    .collect::<Vec<_>>();
-                self.sender.do_command(CommandGroup::from(commands));
+                    .collect::<CommandGroup>();
+                self.sender.do_command(commands);
             }
         } else {
             let picked = ui_scene.ui.hit_test(mouse_pos);
@@ -201,6 +201,10 @@ impl InteractionMode for MoveWidgetsInteractionMode {
                 entry.new_local_position = snapped_coords;
             }
         }
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_move_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

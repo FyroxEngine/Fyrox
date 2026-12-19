@@ -26,7 +26,7 @@
 use crate::{
     BuildContext, Control, UiNode, UserInterface,
     core::{
-        algebra::Vector2, log::Log, math::Rect, pool::Handle, reflect::prelude::*,
+        algebra::Vector2, math::Rect, pool::Handle, reflect::prelude::*,
         variable::InheritableVariable, visitor::prelude::*,
     },
     draw::{CommandTexture, Draw, DrawingContext},
@@ -35,6 +35,7 @@ use crate::{
 };
 
 use crate::message::MessageData;
+use fyrox_core::err;
 use fyrox_graph::SceneGraph;
 use fyrox_graph::constructor::{ConstructorProvider, GraphNodeConstructor};
 use smallvec::SmallVec;
@@ -460,21 +461,21 @@ impl Grid {
                 continue;
             };
             let Some(row) = rows.get_mut(node.row()) else {
-                Log::err(format!(
+                err!(
                     "Node row out of bounds: {} row:{}, column:{}",
                     node.type_info_ref().type_name,
                     node.row(),
                     node.column()
-                ));
+                );
                 continue;
             };
             let Some(col) = cols.get_mut(node.column()) else {
-                Log::err(format!(
+                err!(
                     "Node column out of bounds: {} row:{}, column:{}",
                     node.type_info_ref().type_name,
                     node.row(),
                     node.column()
-                ));
+                );
                 continue;
             };
             if col.size_mode == SizeMode::Auto {

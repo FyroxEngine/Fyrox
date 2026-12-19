@@ -55,6 +55,7 @@ use std::{
 
 pub mod builtin;
 pub mod constructor;
+pub mod container;
 pub mod entry;
 pub mod event;
 pub mod graph;
@@ -749,9 +750,11 @@ mod tests {
         registry::ResourceRegistry,
         state::LoadError,
     };
+    use fyrox_core::parking_lot::RwLock;
+    use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_core::{
-        SafeLock, append_extension, futures::executor::block_on, io::FileError, parking_lot::Mutex,
-        reflect::prelude::*, task::TaskPool, visitor::prelude::*,
+        append_extension, futures::executor::block_on, io::FileError, reflect::prelude::*,
+        task::TaskPool, visitor::prelude::*,
     };
     use ron::ser::PrettyConfig;
     use serde::{Deserialize, Serialize};
@@ -893,7 +896,7 @@ mod tests {
 
         let mut loaders = ResourceLoadersContainer::new();
         loaders.set(MyDataLoader {});
-        let loaders = Arc::new(Mutex::new(loaders));
+        let loaders = Arc::new(RwLock::new(loaders));
 
         let registry = block_on(ResourceRegistry::scan(
             io,
@@ -914,9 +917,8 @@ mod tests {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
-            .state()
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .set_path(Path::new(TEST_FOLDER2).join("resources.registry"));
         resource_manager.add_loader(MyDataLoader {});
         resource_manager.update_or_load_registry();
@@ -937,9 +939,8 @@ mod tests {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(TaskPool::new()));
         resource_manager
-            .state()
             .resource_registry
-            .safe_lock()
+            .safe_write()
             .set_path(Path::new(TEST_FOLDER3).join("resources.registry"));
         resource_manager.add_loader(MyDataLoader {});
         resource_manager.update_or_load_registry();
@@ -950,11 +951,11 @@ mod tests {
         assert_eq!(block_on(res1.clone()).unwrap().data_ref().data, 0);
         assert_eq!(block_on(res2.clone()).unwrap().data_ref().data, 1);
         let new_res1_path = resource_manager
-            .resource_io()
+            .resource_io
             .canonicalize_path(&make_file_path(TEST_FOLDER3, 3))
             .unwrap();
         let new_res2_path = resource_manager
-            .resource_io()
+            .resource_io
             .canonicalize_path(&make_file_path(TEST_FOLDER3, 4))
             .unwrap();
         block_on(resource_manager.move_resource(res1.as_ref(), &new_res1_path, true)).unwrap();

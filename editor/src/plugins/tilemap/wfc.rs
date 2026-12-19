@@ -22,12 +22,13 @@ use std::hash::Hash;
 
 use super::*;
 use crate::command::{Command, CommandContext, CommandGroup, CommandTrait};
+use fyrox::core::err;
 use fyrox::gui::check_box::CheckBox;
 use fyrox::gui::numeric::NumericUpDown;
 use fyrox::gui::stack_panel::StackPanel;
 use fyrox::{
     asset::{Resource, ResourceData, untyped::UntypedResource},
-    core::{SafeLock, swap_hash_map_entry},
+    core::{MutexSafeLock, swap_hash_map_entry},
     fxhash::FxHashMap,
     gui::{
         button::ButtonMessage,
@@ -476,26 +477,25 @@ impl BrushMacro for WfcMacro {
             .filter_map(|handle| {
                 if Some(handle.page()) == source {
                     let cell = TileDefinitionHandle::try_new(destination, handle.tile())?;
-                    Some(Command::new(SetCellCommand {
+                    Some(SetCellCommand {
                         brush: context.brush.clone(),
                         cell,
                         instance: instance.clone(),
                         included: true,
-                    }))
+                    })
                 } else if handle.page() == destination && !used.contains(&handle.tile()) {
-                    Some(Command::new(SetCellCommand {
+                    Some(SetCellCommand {
                         brush: context.brush.clone(),
                         cell: *handle,
                         instance: instance.clone(),
                         included: false,
-                    }))
+                    })
                 } else {
                     None
                 }
             })
-            .collect::<Vec<_>>();
-        (!commands.is_empty())
-            .then(|| Command::new(CommandGroup::from(commands).with_custom_name("Set Page Macros")))
+            .collect::<CommandGroup>();
+        (!commands.is_empty()).then(|| Command::new(commands.with_custom_name("Set Page Macros")))
     }
 
     fn build_instance_editor(
@@ -750,7 +750,7 @@ impl BrushMacro for WfcMacro {
                 )
                 .is_err()
         {
-            Log::err("WFC failed while constraining edges.");
+            err!("WFC failed while constraining edges.");
             return None;
         }
         Some(Command::new(WaveFunctionTaskCommand::new(
@@ -1157,7 +1157,7 @@ impl CommandTrait for WaveFunctionTaskCommand {
         {
             Ok(_) => (),
             Err(_) => {
-                Log::err("WFC thread failed to start.");
+                err!("WFC thread failed to start.");
             }
         }
     }
@@ -1210,6 +1210,6 @@ fn run_wfc(
         }
         write_propagator_to_tile_data(&task_data.constraint, &task_data.working_propagator, &data);
     }
-    Log::err(format!("WFC failed after {max_attempts} attempts"));
+    err!("WFC failed after {max_attempts} attempts");
     task_data.safe_lock().state = WfcTaskState::Finished;
 }

@@ -18,9 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::world::create::EntityCreatorMode;
 use crate::{
-    SaveSceneConfirmationDialogAction,
+    Editor,
     command::{Command, CommandGroup, CommandTrait},
     fyrox::{
         core::{
@@ -29,21 +28,29 @@ use crate::{
             reflect::prelude::*,
             uuid::Uuid,
         },
-        gui::{UiNode, inspector::PropertyChanged},
+        gui::{UiNode, UserInterface, file_browser::FileType, inspector::PropertyChanged},
         material::MaterialResource,
         scene::{
+            Scene,
             camera::Projection,
-            mesh::surface::SurfaceResource,
             node::Node,
             tilemap::{brush::TileMapBrushResource, tileset::TileSetResource},
         },
     },
-    scene::Selection,
+    game_scene::Selection,
+    world::create::EntityCreatorMode,
 };
-use fyrox::gui::UserInterface;
-use fyrox::gui::file_browser::FileType;
-use fyrox::scene::Scene;
+use fyrox::core::err;
+use std::fmt::{Debug, Formatter};
 use std::{path::PathBuf, sync::mpsc::Sender, sync::mpsc::channel};
+
+pub struct DeferredAction(pub Box<dyn FnOnce(&mut Editor) + 'static>);
+
+impl Debug for DeferredAction {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "DeferredAction")
+    }
+}
 
 #[derive(Debug)]
 pub enum Message {
@@ -81,6 +88,7 @@ pub enum Message {
     OpenAnimationEditor,
     OpenAbsmEditor,
     OpenMaterialEditor(MaterialResource),
+    OpenMaterialEditorFromPath(PathBuf),
     OpenTileSetEditor(TileSetResource),
     OpenTileMapBrushEditor(TileMapBrushResource),
     OpenNodeRemovalDialog {
@@ -107,8 +115,7 @@ pub enum Message {
         default_file_info: (PathBuf, FileType),
     },
     OpenSaveSceneConfirmationDialog {
-        id: Uuid,
-        action: SaveSceneConfirmationDialogAction,
+        scene_id: Uuid,
     },
     SaveSelectionAsPrefab(PathBuf),
     SyncNodeHandleName {
@@ -119,14 +126,24 @@ pub enum Message {
         view: Handle<UiNode>,
     },
     ForceSync,
-    ShowDocumentation(String),
     SaveLayout,
     LoadLayout,
     ResetLayout,
-    ViewSurfaceData(SurfaceResource),
     SyncInteractionModes,
     SetAssetBrowserCurrentDir(PathBuf),
     OpenEntityCreator(EntityCreatorMode),
+    Any(Box<dyn Any>),
+    DeferredCall(DeferredAction),
+}
+
+impl Message {
+    pub fn try_cast_any<T: Any>(&self) -> Option<&T> {
+        if let Self::Any(any) = self {
+            any.downcast_ref()
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -157,8 +174,19 @@ impl MessageSender {
         self.send(Message::DoCommand(Command::new(cmd)))
     }
 
+    pub fn do_deferred<F>(&self, action: F)
+    where
+        F: FnOnce(&mut Editor) + 'static,
+    {
+        self.send(Message::DeferredCall(DeferredAction(Box::new(action))))
+    }
+
     pub fn send(&self, message: Message) {
         Log::verify(self.0.send(message));
+    }
+
+    pub fn send_any<T: Any>(&self, message: T) {
+        Log::verify(self.0.send(Message::Any(Box::new(message))));
     }
 
     pub fn send_command(&self, command: Command) {
@@ -169,14 +197,14 @@ impl MessageSender {
         if group.len() == 1 {
             self.send(Message::DoCommand(group.into_iter().next().unwrap()))
         } else {
-            self.do_command(CommandGroup::from(group));
+            self.do_command(CommandGroup::from_vec(group));
         }
     }
 
     pub fn do_command_group_with_inheritance(&self, group: Vec<Command>, args: &PropertyChanged) {
         if group.is_empty() {
             if !args.is_inheritable() {
-                Log::err(format!("Failed to handle a property {}", args.path()))
+                err!("Failed to handle a property {}", args.path())
             }
         } else {
             self.do_command_group(group);

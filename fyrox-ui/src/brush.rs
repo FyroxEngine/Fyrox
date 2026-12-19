@@ -71,6 +71,14 @@ impl Brush {
     pub fn transparent() -> Self {
         Self::Solid(Color::TRANSPARENT)
     }
+
+    /// Returns true if this brush is a brush with gradient filling.
+    pub fn is_gradient(&self) -> bool {
+        matches!(
+            self,
+            Brush::LinearGradient { .. } | Brush::RadialGradient { .. }
+        )
+    }
 }
 
 impl From<Color> for Brush {

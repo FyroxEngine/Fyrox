@@ -28,7 +28,7 @@ use crate::{
     fyrox::{
         asset::{core::pool::Handle, manager::ResourceManager, state::ResourceState},
         core::{
-            SafeLock, color::Color, log::Log, parking_lot::Mutex, reflect::prelude::*,
+            MutexSafeLock, color::Color, log::Log, parking_lot::Mutex, reflect::prelude::*,
             visitor::prelude::*,
         },
         graph::SceneGraph,
@@ -142,7 +142,7 @@ impl Control for MaterialFieldEditor {
                 && let Some(path) = self
                     .asset_selector_mixin
                     .resource_manager
-                    .resource_path(&self.material)
+                    .resource_path(self.material.as_ref())
             {
                 self.sender.send(Message::ShowInAssetBrowser(path));
             }
@@ -177,7 +177,7 @@ impl Control for MaterialFieldEditor {
         }) = message.data_for(self.handle)
         {
             for widget in [self.image, self.image_preview] {
-                ui.send(widget, ImageMessage::Texture(texture.clone()));
+                ui.send(widget, ImageMessage::Texture(texture.clone().into()));
                 ui.send(widget, ImageMessage::Flip(*flip_y));
                 ui.send(
                     widget,
@@ -206,7 +206,7 @@ pub struct MaterialFieldEditorBuilder {
 }
 
 fn make_name(resource_manager: &ResourceManager, material: &MaterialResource) -> String {
-    let resource_path = resource_manager.state().resource_path(material.as_ref());
+    let resource_path = resource_manager.resource_path(material.as_ref());
     let header = material.header();
     match header.state {
         ResourceState::Ok { .. } => {
@@ -266,7 +266,7 @@ impl MaterialFieldEditorBuilder {
                 .with_child({
                     locate = ImageButtonBuilder::default()
                         .on_column(1)
-                        .with_image(load_image!("../../../resources/locate.png"))
+                        .with_image(load_image!("../../../resources/locate.png").into())
                         .with_tooltip("Show In Asset Browser")
                         .build_button(ctx);
                     locate

@@ -18,9 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::SceneContainer;
+use crate::scene::entry::EditorSceneEntry;
+use crate::settings::windows::WindowsSettings;
 use crate::{
-    DropdownListBuilder, GameScene, Message, Mode, SaveSceneConfirmationDialogAction,
-    SceneContainer, Settings,
+    DropdownListBuilder, GameScene, Message, Mode, Settings,
     fyrox::{
         core::{algebra::Vector2, color::Color, math::Rect, pool::Handle, uuid::Uuid},
         engine::Engine,
@@ -46,7 +48,7 @@ use crate::{
             stack_panel::{StackPanel, StackPanelBuilder},
             style::{Style, resource::StyleResourceExt},
             tab_control::{TabControl, TabControlBuilder, TabControlMessage, TabDefinition},
-            text::{Text, TextBuilder, TextMessage},
+            text::{TextBuilder, TextMessage},
             utils::{
                 ImageButtonBuilder, make_dropdown_list_option, make_dropdown_list_option_universal,
                 make_dropdown_list_option_with_height, make_simple_tooltip,
@@ -59,7 +61,6 @@ use crate::{
     },
     load_image,
     message::MessageSender,
-    scene::container::EditorSceneEntry,
     scene_viewer::{
         gizmo::{SceneGizmo, SceneGizmoAction},
         menu::{SceneItemAction, SceneItemMenu},
@@ -109,7 +110,7 @@ impl GridSnappingMenu {
         let grid_snap_menu = DropdownMenuBuilder::new(WidgetBuilder::new())
             .with_header({
                 button = ImageButtonBuilder::default()
-                    .with_image(load_image!("../../resources/grid_snapping.png"))
+                    .with_image(load_image!("../../resources/grid_snapping.png").into())
                     .with_tooltip("Snapping Options")
                     .build_button(ctx);
                 button.to_base()
@@ -246,15 +247,15 @@ impl GridSnappingMenu {
 
         if let Some(CheckBoxMessage::Check(Some(value))) = message.data() {
             if message.destination() == self.enabled {
-                settings.move_mode_settings.grid_snapping = *value;
+                settings.modify().move_mode_settings.grid_snapping = *value;
             }
         } else if let Some(NumericUpDownMessage::Value(value)) = message.data() {
             if message.destination() == self.x_step {
-                settings.move_mode_settings.x_snap_step = *value;
+                settings.modify().move_mode_settings.x_snap_step = *value;
             } else if message.destination() == self.y_step {
-                settings.move_mode_settings.y_snap_step = *value;
+                settings.modify().move_mode_settings.y_snap_step = *value;
             } else if message.destination() == self.z_step {
-                settings.move_mode_settings.z_snap_step = *value;
+                settings.modify().move_mode_settings.z_snap_step = *value;
             }
         }
     }
@@ -273,7 +274,7 @@ pub struct SceneViewer {
     sender: MessageSender,
     interaction_mode_panel: Handle<StackPanel>,
     contextual_actions: Handle<StackPanel>,
-    no_scene_reminder: Handle<Text>,
+    no_scene_reminder: Handle<Border>,
     tab_control: Handle<TabControl>,
     scene_gizmo: SceneGizmo,
     scene_gizmo_image: Handle<Image>,
@@ -400,7 +401,9 @@ impl SceneViewer {
                                                 Brush::Solid(Color::opaque(0, 200, 0)).into(),
                                             ),
                                     )
-                                    .with_opt_texture(load_image!("../../resources/play.png"))
+                                    .with_opt_texture(
+                                        load_image!("../../resources/play.png").into(),
+                                    )
                                     .build(ctx),
                                 )
                                 .build(ctx);
@@ -423,7 +426,9 @@ impl SceneViewer {
                                                 Brush::Solid(Color::opaque(0, 200, 0)).into(),
                                             ),
                                     )
-                                    .with_opt_texture(load_image!("../../resources/hammer.png"))
+                                    .with_opt_texture(
+                                        load_image!("../../resources/hammer.png").into(),
+                                    )
                                     .build(ctx),
                                 )
                                 .build(ctx);
@@ -446,7 +451,9 @@ impl SceneViewer {
                                                 Brush::Solid(Color::opaque(200, 0, 0)).into(),
                                             ),
                                     )
-                                    .with_opt_texture(load_image!("../../resources/stop.png"))
+                                    .with_opt_texture(
+                                        load_image!("../../resources/stop.png").into(),
+                                    )
                                     .build(ctx),
                                 )
                                 .build(ctx);
@@ -464,15 +471,22 @@ impl SceneViewer {
         .add_row(Row::stretch())
         .build(ctx);
 
-        let no_scene_reminder = TextBuilder::new(
+        let no_scene_reminder = BorderBuilder::new(
             WidgetBuilder::new()
+                .with_background(ctx.style.property(Style::BRUSH_DARK))
                 .with_hit_test_visibility(false)
-                .with_foreground(ctx.style.property(Style::BRUSH_DARKEST)),
+                .with_child(
+                    TextBuilder::new(WidgetBuilder::new())
+                        .with_text(
+                            "No scene loaded. Create a new scene \
+                    (File -> New Scene) or load existing (File -> Load Scene)",
+                        )
+                        .with_vertical_text_alignment(VerticalAlignment::Center)
+                        .with_horizontal_text_alignment(HorizontalAlignment::Center)
+                        .with_wrap(WrapMode::Word)
+                        .build(ctx),
+                ),
         )
-        .with_text("No scene loaded. Create a new scene (File -> New Scene) or load existing (File -> Load Scene)")
-        .with_vertical_text_alignment(VerticalAlignment::Center)
-        .with_horizontal_text_alignment(HorizontalAlignment::Center)
-        .with_wrap(WrapMode::Word)
         .build(ctx);
 
         let scene_gizmo_image = ImageBuilder::new(
@@ -488,72 +502,76 @@ impl SceneViewer {
         .build(ctx);
 
         let tab_control;
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("SceneViewer"))
-            .can_close(false)
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new()
-                        .with_min_size(Vector2::new(0.0, 21.0))
-                        .on_row(0)
-                        .with_child(top_ribbon)
-                        .with_child({
-                            tab_control = TabControlBuilder::new(WidgetBuilder::new().on_row(1))
-                                .with_tab_drag(true)
-                                .build(ctx);
-                            tab_control
-                        })
-                        .with_child(
-                            GridBuilder::new(
-                                WidgetBuilder::new()
-                                    .on_row(2)
-                                    .with_child({
-                                        frame = ImageBuilder::new(
-                                            WidgetBuilder::new()
-                                                .with_child(no_scene_reminder)
-                                                .with_child(scene_gizmo_image)
-                                                .with_allow_drop(true),
-                                        )
-                                        .with_flip(true)
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::SCENE_VIEWER_TILE))
+                .can_close(false)
+                .with_content(
+                    GridBuilder::new(
+                        WidgetBuilder::new()
+                            .with_min_size(Vector2::new(0.0, 21.0))
+                            .on_row(0)
+                            .with_child(top_ribbon)
+                            .with_child({
+                                tab_control =
+                                    TabControlBuilder::new(WidgetBuilder::new().on_row(1))
+                                        .with_tab_drag(true)
                                         .build(ctx);
-                                        frame
-                                    })
-                                    .with_child(
-                                        CanvasBuilder::new(WidgetBuilder::new().with_child({
-                                            selection_frame = BorderBuilder::new(
+                                tab_control
+                            })
+                            .with_child(
+                                GridBuilder::new(
+                                    WidgetBuilder::new()
+                                        .on_row(2)
+                                        .with_child({
+                                            frame = ImageBuilder::new(
                                                 WidgetBuilder::new()
-                                                    .with_visibility(false)
-                                                    .with_background(
-                                                        Brush::Solid(Color::from_rgba(
-                                                            255, 255, 255, 40,
-                                                        ))
-                                                        .into(),
-                                                    )
-                                                    .with_foreground(
-                                                        Brush::Solid(Color::opaque(0, 255, 0))
-                                                            .into(),
-                                                    ),
+                                                    .with_child(no_scene_reminder)
+                                                    .with_child(scene_gizmo_image)
+                                                    .with_allow_drop(true),
                                             )
-                                            .with_stroke_thickness(Thickness::uniform(1.0).into())
+                                            .with_flip(true)
                                             .build(ctx);
-                                            selection_frame
-                                        }))
-                                        .build(ctx),
-                                    ),
-                            )
-                            .add_row(Row::stretch())
-                            .add_column(Column::stretch())
-                            .build(ctx),
-                        ),
+                                            frame
+                                        })
+                                        .with_child(
+                                            CanvasBuilder::new(WidgetBuilder::new().with_child({
+                                                selection_frame = BorderBuilder::new(
+                                                    WidgetBuilder::new()
+                                                        .with_visibility(false)
+                                                        .with_background(
+                                                            Brush::Solid(Color::from_rgba(
+                                                                255, 255, 255, 40,
+                                                            ))
+                                                            .into(),
+                                                        )
+                                                        .with_foreground(
+                                                            Brush::Solid(Color::opaque(0, 255, 0))
+                                                                .into(),
+                                                        ),
+                                                )
+                                                .with_stroke_thickness(
+                                                    Thickness::uniform(1.0).into(),
+                                                )
+                                                .build(ctx);
+                                                selection_frame
+                                            }))
+                                            .build(ctx),
+                                        ),
+                                )
+                                .add_row(Row::stretch())
+                                .add_column(Column::stretch())
+                                .build(ctx),
+                            ),
+                    )
+                    .add_row(Row::strict(30.0))
+                    .add_row(Row::auto())
+                    .add_row(Row::stretch())
+                    .add_column(Column::stretch())
+                    .build(ctx),
                 )
-                .add_row(Row::strict(30.0))
-                .add_row(Row::auto())
-                .add_row(Row::stretch())
-                .add_column(Column::stretch())
-                .build(ctx),
-            )
-            .with_title(WindowTitle::text("Scene Preview"))
-            .with_tab_label("Scene")
-            .build(ctx);
+                .with_title(WindowTitle::text("Scene Preview"))
+                .with_tab_label("Scene")
+                .build(ctx);
 
         let scene_item_menu = SceneItemMenu::new(ctx);
 
@@ -616,11 +634,9 @@ impl SceneViewer {
 
         // Create new buttons for each mode.
         let scene_entry = scene;
+        let current_mode = scene_entry.interaction_modes.current;
         for mode in scene_entry.interaction_modes.iter_mut() {
-            let button = mode.make_button(
-                &mut ui.build_ctx(),
-                scene_entry.current_interaction_mode.unwrap_or_default() == mode.uuid(),
-            );
+            let button = mode.make_button(&mut ui.build_ctx(), current_mode == Some(mode.uuid()));
             ui.send(
                 button,
                 WidgetMessage::link_with(self.interaction_mode_panel),
@@ -679,10 +695,8 @@ impl SceneViewer {
     fn close_scene(&self, scenes: &mut SceneContainer, uuid: &Uuid) {
         if let Some(entry) = scenes.entry_by_scene_id(*uuid) {
             if entry.need_save() {
-                self.sender.send(Message::OpenSaveSceneConfirmationDialog {
-                    id: entry.id,
-                    action: SaveSceneConfirmationDialogAction::CloseScene(entry.id),
-                });
+                self.sender
+                    .send(Message::OpenSaveSceneConfirmationDialog { scene_id: entry.id });
             } else {
                 self.sender.send(Message::CloseScene(entry.id));
             }
@@ -716,7 +730,7 @@ impl SceneViewer {
                 if let Some(entry) = scenes.entry_by_scene_id(scene_id)
                     && let Some(entry_path) = entry.path.as_ref()
                 {
-                    settings.general.add_startup_scene(entry_path);
+                    settings.modify().general.add_startup_scene(entry_path);
                     self.sender.send(Message::ForceSync);
                 }
             }
@@ -724,7 +738,7 @@ impl SceneViewer {
                 if let Some(entry) = scenes.entry_by_scene_id(scene_id)
                     && let Some(entry_path) = entry.path.as_ref()
                 {
-                    settings.general.remove_startup_scene(entry_path);
+                    settings.modify().general.remove_startup_scene(entry_path);
                     self.sender.send(Message::ForceSync);
                 }
             }
@@ -761,7 +775,7 @@ impl SceneViewer {
                         ))
                     }
                 } else if message.destination() == self.build_profile {
-                    settings.build.selected_profile = *index;
+                    settings.modify().build.selected_profile = *index;
                 } else if message.destination() == self.debug_switches {
                     let items = ui[self.debug_switches].items.deref();
                     if let Some(item) = items.get(*index)
@@ -1027,7 +1041,7 @@ impl SceneViewer {
     }
 
     pub fn set_render_target(&self, ui: &UserInterface, render_target: Option<TextureResource>) {
-        ui.send(self.frame, ImageMessage::Texture(render_target));
+        ui.send(self.frame, ImageMessage::Texture(render_target.into()));
     }
 
     pub fn set_title(&self, ui: &UserInterface, title: String) {

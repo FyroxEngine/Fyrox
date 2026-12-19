@@ -350,7 +350,7 @@ impl<'a, 'b> PluginContext<'a, 'b> {
         let dyn_type_constructors = self.dyn_type_constructors.clone();
         let resource_manager = self.resource_manager.clone();
         let uuid = resource_manager.find::<Model>(&path).resource_uuid();
-        let io = resource_manager.resource_io();
+        let io = resource_manager.resource_io.clone();
 
         self.task_pool.spawn_plugin_task(
             {
@@ -374,7 +374,7 @@ impl<'a, 'b> PluginContext<'a, 'b> {
                 match result {
                     Ok((mut scene, data)) => {
                         if is_derived {
-                            let model = ctx.resource_manager.find_uuid::<Model>(uuid);
+                            let model = ctx.resource_manager.find_by_uuid::<Model>(uuid);
                             // Create a resource, that will point to the scene we've loaded the
                             // scene from and force scene nodes to inherit data from them.
                             let data = Model {

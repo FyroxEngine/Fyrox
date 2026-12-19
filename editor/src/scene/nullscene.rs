@@ -21,11 +21,22 @@
 //! The module for [`NullSceneController`] that provides a [`SceneController`] for when
 //! there is no scene to control.
 
-use crate::command::CommandContext;
-use crate::fyrox::core::reflect::prelude::*;
+use crate::command::{CommandContext, CommandStack};
+use crate::game_scene::Selection;
+use crate::message::MessageSender;
+use crate::scene::controller::SceneController;
+use crate::settings::Settings;
+use crate::settings::keys::KeyBindings;
+use fyrox::asset::manager::ResourceManager;
+use fyrox::core::algebra::Vector2;
+use fyrox::core::math::Rect;
+use fyrox::core::pool::Handle;
+use fyrox::core::reflect::prelude::*;
+use fyrox::engine::Engine;
+use fyrox::gui::UiNode;
+use fyrox::gui::clipboard::ClipboardContainer;
 use fyrox::gui::file_browser::FileType;
-
-use super::*;
+use fyrox::gui::message::{KeyCode, MouseButton};
 
 /// The [`CommandContext`] that is used when the current scene is the
 /// null scene.
@@ -163,6 +174,7 @@ impl SceneController for NullSceneController {
         command: crate::command::Command,
         selection: &mut Selection,
         engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         NullSceneContext::exec(
             selection,
@@ -177,6 +189,7 @@ impl SceneController for NullSceneController {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         NullSceneContext::exec(
             selection,
@@ -191,6 +204,7 @@ impl SceneController for NullSceneController {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         NullSceneContext::exec(
             selection,
@@ -205,6 +219,7 @@ impl SceneController for NullSceneController {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         scenes: &mut fyrox::scene::SceneContainer,
+        clipboard: &mut ClipboardContainer,
     ) {
         NullSceneContext::exec(
             selection,
@@ -239,6 +254,7 @@ impl SceneController for NullSceneController {
         command_stack: &mut CommandStack,
         engine: &mut Engine,
         selection: &mut Selection,
+        clipboard: &mut ClipboardContainer,
     ) {
         panic!("The NullSceneController was destroyed!")
     }
@@ -257,6 +273,7 @@ impl SceneController for NullSceneController {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) -> Vec<String> {
         command_stack
             .commands
@@ -282,5 +299,25 @@ impl SceneController for NullSceneController {
         engine: &Engine,
     ) -> Option<String> {
         None
+    }
+
+    fn copy_selection_to_clipboard(
+        &self,
+        _editor_selection: &Selection,
+        _clipboard: &mut ClipboardContainer,
+        _engine: &Engine,
+    ) {
+    }
+
+    fn paste_from_clipboard(
+        &self,
+        _sender: &MessageSender,
+        _editor_selection: &Selection,
+        _clipboard: &mut ClipboardContainer,
+    ) {
+    }
+
+    fn can_be_pasted(&self, clipboard: &ClipboardContainer) -> bool {
+        false
     }
 }

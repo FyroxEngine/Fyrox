@@ -658,17 +658,11 @@ impl Renderer {
 
         let (texture_event_sender, texture_event_receiver) = std::sync::mpsc::channel();
 
-        resource_manager
-            .state()
-            .event_broadcaster
-            .add(texture_event_sender);
+        resource_manager.event_broadcaster.add(texture_event_sender);
 
         let (shader_event_sender, shader_event_receiver) = std::sync::mpsc::channel();
 
-        resource_manager
-            .state()
-            .event_broadcaster
-            .add(shader_event_sender);
+        resource_manager.event_broadcaster.add(shader_event_sender);
 
         let caps = server.capabilities();
         Log::info(format!("Graphics Server Capabilities\n{caps:?}",));

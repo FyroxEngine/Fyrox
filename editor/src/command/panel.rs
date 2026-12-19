@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::settings::windows::WindowsSettings;
 use crate::{
     Message, Mode,
     fyrox::{
@@ -67,7 +68,7 @@ impl CommandStackViewer {
                 .with_child({
                     undo = ImageButtonBuilder::default()
                         .with_image_color(Color::ORANGE_RED)
-                        .with_image(load_image!("../../resources/undo.png"))
+                        .with_image(load_image!("../../resources/undo.png").into())
                         .with_tooltip("Undo The Command")
                         .with_tab_index(Some(0))
                         .build_button(ctx);
@@ -76,7 +77,7 @@ impl CommandStackViewer {
                 .with_child({
                     redo = ImageButtonBuilder::default()
                         .with_image_color(Color::LIME_GREEN)
-                        .with_image(load_image!("../../resources/redo.png"))
+                        .with_image(load_image!("../../resources/redo.png").into())
                         .with_tooltip("Redo The Command")
                         .with_tab_index(Some(1))
                         .build_button(ctx);
@@ -89,7 +90,7 @@ impl CommandStackViewer {
         let buttons_right = StackPanelBuilder::new(WidgetBuilder::new().on_column(2).with_child({
             clear = ImageButtonBuilder::default()
                 .with_image_color(Color::ORANGE)
-                .with_image(load_image!("../../resources/clear.png"))
+                .with_image(load_image!("../../resources/clear.png").into())
                 .with_tooltip("Clear Command Stack\nChanges history will be erased.")
                 .with_tab_index(Some(2))
                 .build_button(ctx);
@@ -109,30 +110,31 @@ impl CommandStackViewer {
         .add_row(Row::auto())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_name("CommandStackPanel"))
-            .with_title(WindowTitle::text("Command Stack"))
-            .with_tab_label("Commands")
-            .with_content(
-                GridBuilder::new(
-                    WidgetBuilder::new().with_child(buttons).with_child(
-                        ScrollViewerBuilder::new(
-                            WidgetBuilder::new()
-                                .with_margin(Thickness::uniform(1.0))
-                                .on_row(1),
-                        )
-                        .with_content({
-                            list = ListViewBuilder::new(WidgetBuilder::new()).build(ctx);
-                            list
-                        })
-                        .build(ctx),
-                    ),
+        let window =
+            WindowBuilder::new(WidgetBuilder::new().with_name(WindowsSettings::COMMAND_STACK_TILE))
+                .with_title(WindowTitle::text("Command Stack"))
+                .with_tab_label("Commands")
+                .with_content(
+                    GridBuilder::new(
+                        WidgetBuilder::new().with_child(buttons).with_child(
+                            ScrollViewerBuilder::new(
+                                WidgetBuilder::new()
+                                    .with_margin(Thickness::uniform(1.0))
+                                    .on_row(1),
+                            )
+                            .with_content({
+                                list = ListViewBuilder::new(WidgetBuilder::new()).build(ctx);
+                                list
+                            })
+                            .build(ctx),
+                        ),
+                    )
+                    .add_column(Column::stretch())
+                    .add_row(Row::auto())
+                    .add_row(Row::stretch())
+                    .build(ctx),
                 )
-                .add_column(Column::stretch())
-                .add_row(Row::auto())
-                .add_row(Row::stretch())
-                .build(ctx),
-            )
-            .build(ctx);
+                .build(ctx);
 
         Self {
             window,

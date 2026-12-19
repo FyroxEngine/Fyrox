@@ -31,6 +31,7 @@ use crate::{
 };
 
 use crate::message::MessageData;
+use crate::style::StyledProperty;
 use fyrox_graph::{
     SceneGraph,
     constructor::{ConstructorProvider, GraphNodeConstructor},
@@ -65,14 +66,14 @@ pub enum StretchMode {
 }
 
 /// A set of possible nine patch messages.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NinePatchMessage {
     LeftMargin(u32),
     RightMargin(u32),
     TopMargin(u32),
     BottomMargin(u32),
     TextureRegion(Rect<u32>),
-    Texture(Option<TextureResource>),
+    Texture(StyledProperty<Option<TextureResource>>),
     DrawCenter(bool),
 }
 impl MessageData for NinePatchMessage {}
@@ -82,9 +83,6 @@ impl MessageData for NinePatchMessage {}
 #[derive(Default, Clone, Visit, Reflect, Debug, PartialEq)]
 #[reflect(type_uuid = "e1ea4fee-f138-47d2-9770-c088b6c7d86e")]
 pub struct TextureSlice {
-    /// Texture of the slice. This field is used only for editing purposes in the UI. Can be [`None`]
-    /// if no editing is needed.
-    pub texture_source: Option<TextureResource>,
     /// Offset from the bottom side of the texture region.
     pub bottom_margin: InheritableVariable<u32>,
     /// Offset from the left side of the texture region.
@@ -150,7 +148,7 @@ impl TextureSlice {
 ///         .with_right_margin(50)
 ///         .with_top_margin(40)
 ///         .with_bottom_margin(40)
-///         .with_texture(texture)
+///         .with_texture(Some(texture).into())
 ///         // Optionally, you can also specify a region in a texture to use. It is useful if you
 ///         // have a texture atlas where most of the UI elements are packed.
 ///         .with_texture_region(Rect::new(200, 200, 400, 400))
@@ -164,16 +162,8 @@ pub struct NinePatch {
     pub widget: Widget,
     pub texture_slice: TextureSlice,
     pub draw_center: InheritableVariable<bool>,
-    #[reflect(setter = "set_texture")]
-    pub texture: InheritableVariable<Option<TextureResource>>,
+    pub texture: InheritableVariable<StyledProperty<Option<TextureResource>>>,
     pub stretch_mode: InheritableVariable<StretchMode>,
-}
-
-impl NinePatch {
-    pub fn set_texture(&mut self, texture: Option<TextureResource>) {
-        self.texture.set_value_and_mark_modified(texture.clone());
-        self.texture_slice.texture_source = texture;
-    }
 }
 
 impl ConstructorProvider<UiNode, UserInterface> for NinePatch {
@@ -303,7 +293,8 @@ impl Control for NinePatch {
     }
 
     fn draw(&self, drawing_context: &mut DrawingContext) {
-        let texture = some_or_return!(self.texture.as_ref());
+        let texture = self.texture.get_or_default(&self.style);
+        let texture = some_or_return!(texture.as_ref());
 
         let texture_state = texture.state();
         let texture_state = some_or_return!(texture_state.data_ref());
@@ -549,7 +540,7 @@ impl Control for NinePatch {
                     self.invalidate_visual();
                 }
                 NinePatchMessage::Texture(texture) => {
-                    compare_and_set(&mut slice.texture_source, texture, message, ui);
+                    compare_and_set(self.texture.deref_mut(), texture, message, ui);
                     self.invalidate_visual();
                 }
                 NinePatchMessage::DrawCenter(draw_center) => {
@@ -564,7 +555,7 @@ impl Control for NinePatch {
 /// Creates instances of [`NinePatch`] widget.
 pub struct NinePatchBuilder {
     pub widget_builder: WidgetBuilder,
-    pub texture: Option<TextureResource>,
+    pub texture: StyledProperty<Option<TextureResource>>,
     pub bottom_margin: u32,
     pub left_margin: u32,
     pub right_margin: u32,
@@ -578,7 +569,7 @@ impl NinePatchBuilder {
     pub fn new(widget_builder: WidgetBuilder) -> Self {
         Self {
             widget_builder,
-            texture: None,
+            texture: None.into(),
             bottom_margin: 20,
             left_margin: 20,
             right_margin: 20,
@@ -589,8 +580,8 @@ impl NinePatchBuilder {
         }
     }
 
-    pub fn with_texture(mut self, texture: TextureResource) -> Self {
-        self.texture = Some(texture);
+    pub fn with_texture(mut self, texture: StyledProperty<Option<TextureResource>>) -> Self {
+        self.texture = texture;
         self
     }
 
@@ -637,7 +628,6 @@ impl NinePatchBuilder {
         ctx.add(NinePatch {
             widget: self.widget_builder.build(ctx),
             texture_slice: TextureSlice {
-                texture_source: self.texture.clone(),
                 bottom_margin: self.bottom_margin.into(),
                 left_margin: self.left_margin.into(),
                 right_margin: self.right_margin.into(),

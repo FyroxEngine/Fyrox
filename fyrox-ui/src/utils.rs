@@ -34,11 +34,7 @@ use crate::{
     vector_image::{Primitive, VectorImage, VectorImageBuilder},
     widget::WidgetBuilder,
 };
-use fyrox_texture::{
-    CompressionOptions, TextureImportOptions, TextureMinificationFilter, TextureResource,
-    TextureResourceExtension,
-};
-use uuid::Uuid;
+use fyrox_texture::TextureResource;
 
 pub enum ArrowDirection {
     Top,
@@ -192,7 +188,7 @@ pub fn make_asset_preview_tooltip(
                         .with_margin(Thickness::uniform(1.0)),
                 )
                 .with_checkerboard_background(true)
-                .with_opt_texture(texture)
+                .with_opt_texture(texture.into())
                 .with_sync_with_texture_size(false)
                 .build(ctx);
                 image_preview
@@ -205,7 +201,7 @@ pub fn make_asset_preview_tooltip(
     )
 }
 
-fn adjust_decorator(builder: DecoratorBuilder, ctx: &BuildContext) -> DecoratorBuilder {
+pub fn adjust_decorator(builder: DecoratorBuilder, ctx: &BuildContext) -> DecoratorBuilder {
     builder
         .with_normal_brush(ctx.style.property(Style::BRUSH_DARKER))
         .with_hover_brush(ctx.style.property(Style::BRUSH_DARK))
@@ -213,7 +209,7 @@ fn adjust_decorator(builder: DecoratorBuilder, ctx: &BuildContext) -> DecoratorB
         .with_selected_brush(ctx.style.property(Style::BRUSH_LIGHTER_PRIMARY))
 }
 
-fn text_margin() -> Thickness {
+pub fn text_margin() -> Thickness {
     Thickness {
         left: 5.0,
         top: 2.0,
@@ -306,7 +302,7 @@ pub struct ImageButtonBuilder<'a> {
     height: f32,
     image_width: f32,
     image_height: f32,
-    image: Option<TextureResource>,
+    image: StyledProperty<Option<TextureResource>>,
     tooltip: &'a str,
     tab_index: Option<usize>,
     image_brush: Option<StyledProperty<Brush>>,
@@ -326,7 +322,7 @@ impl<'a> Default for ImageButtonBuilder<'a> {
             height: f32::NAN,
             image_width: 16.0,
             image_height: 16.0,
-            image: None,
+            image: None.into(),
             tooltip: "",
             tab_index: None,
             image_brush: None,
@@ -374,8 +370,13 @@ impl<'a> ImageButtonBuilder<'a> {
         self
     }
 
-    pub fn with_image(mut self, image: Option<TextureResource>) -> Self {
+    pub fn with_image(mut self, image: StyledProperty<Option<TextureResource>>) -> Self {
         self.image = image;
+        self
+    }
+
+    pub fn with_raw_image(mut self, image: TextureResource) -> Self {
+        self.image = Some(image).into();
         self
     }
 
@@ -496,7 +497,7 @@ pub fn make_text_and_image_button_with_tooltip(
     text: &str,
     image_width: f32,
     image_height: f32,
-    image: Option<TextureResource>,
+    image: TextureResource,
     tooltip: &str,
     row: usize,
     column: usize,
@@ -531,7 +532,7 @@ pub fn make_text_and_image_button_with_tooltip(
                             .with_width(image_width - 2.0 * margin)
                             .with_height(image_height - 2.0 * margin),
                     )
-                    .with_opt_texture(image)
+                    .with_texture(image)
                     .build(ctx),
                 )
                 .with_child(
@@ -559,17 +560,4 @@ pub fn make_text_and_image_button_with_tooltip(
         .build(ctx),
     )
     .build(ctx)
-}
-
-pub fn load_image(data: &[u8]) -> Option<TextureResource> {
-    TextureResource::load_from_memory(
-        Uuid::new_v4(),
-        Default::default(),
-        data,
-        TextureImportOptions::default()
-            .with_compression(CompressionOptions::NoCompression)
-            .with_minification_filter(TextureMinificationFilter::LinearMipMapLinear)
-            .with_lod_bias(-1.0),
-    )
-    .ok()
 }

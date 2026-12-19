@@ -20,7 +20,7 @@
 
 use crate::export::{ExportOptions, asset, utils};
 use cargo_metadata::{Metadata, Package, camino::Utf8Path};
-use fyrox_core::{log::Log, platform::TargetPlatform};
+use fyrox_core::{err, log::Log, platform::TargetPlatform};
 use fyrox_resource::manager::ResourceManager;
 use std::{
     ffi::OsStr,
@@ -120,7 +120,7 @@ pub fn run_build(package_name: &str, destination_folder: &Path) {
                         .spawn(),
                 );
             }
-            Err(err) => Log::err(format!("ADB error: {err:?}")),
+            Err(err) => err!("ADB error: {err:?}"),
         }
     }
 }

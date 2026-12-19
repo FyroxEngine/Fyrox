@@ -403,6 +403,9 @@ impl From<PoolError> for GraphError {
 }
 
 impl Graph {
+    /// Default name of the root node.
+    pub const SCENE_ROOT_NAME: &'static str = "SceneRoot";
+
     /// Creates new graph instance with single root node.
     #[inline]
     pub fn new() -> Self {
@@ -412,7 +415,7 @@ impl Graph {
         // Create root node.
         let mut root_node = Pivot::default();
         let instance_id = root_node.instance_id;
-        root_node.set_name("SceneRoot");
+        root_node.set_name(Self::SCENE_ROOT_NAME);
 
         // Add it to the pool.
         let mut pool = Pool::new();
@@ -2207,6 +2210,7 @@ mod test {
         script::ScriptTrait,
     };
     use fyrox_core::algebra::Vector2;
+    use fyrox_core::rwlock::RwLockSafeLock;
     use fyrox_resource::untyped::ResourceKind;
     use std::{fs, path::Path, sync::Arc};
 
@@ -2465,9 +2469,8 @@ mod test {
         let resource_manager =
             ResourceManager::new(Arc::new(FsResourceIo), Arc::new(Default::default()));
         resource_manager
-            .state()
             .resource_registry
-            .lock()
+            .safe_write()
             .set_path(root.join("resources.registry"));
         engine::initialize_resource_manager_loaders(
             &resource_manager,

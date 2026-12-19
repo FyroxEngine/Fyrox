@@ -18,8 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use fyrox::core::log::Log;
-
+use crate::world::WorldViewer;
 use crate::{
     Message,
     asset::open_in_explorer,
@@ -50,7 +49,7 @@ use crate::{
     },
     message::MessageSender,
 };
-use fyrox::core::ok_or_return;
+use fyrox::core::{err, ok_or_return};
 use fyrox::gui::border::Border;
 use fyrox::gui::image::Image;
 use fyrox::gui::message::MessageData;
@@ -113,9 +112,9 @@ impl AssetItem {
         };
 
         if resource_manager
-            .state()
             .built_in_resources
-            .contains_key(&self.path)
+            .get(&self.path)
+            .is_some()
         {
             Ok(self.path.clone())
         } else {
@@ -165,7 +164,7 @@ impl AssetItem {
             if let Ok(path) = make_relative_path(&self.path) {
                 match block_on(resource_manager.request::<TileSet>(path)) {
                     Ok(tile_set) => sender.send(Message::OpenTileSetEditor(tile_set)),
-                    Err(err) => Log::err(format!("Open tileset error: {err:?}")),
+                    Err(err) => err!("Open tileset error: {err:?}"),
                 }
             }
         } else if self
@@ -176,7 +175,7 @@ impl AssetItem {
             if let Ok(path) = make_relative_path(&self.path) {
                 match block_on(resource_manager.request::<TileMapBrush>(path)) {
                     Ok(brush) => sender.send(Message::OpenTileMapBrushEditor(brush)),
-                    Err(err) => Log::err(format!("Open tile_map_brush error: {err:?}")),
+                    Err(err) => err!("Open tile_map_brush error: {err:?}"),
                 }
             }
         } else if self.path.is_dir() {
@@ -317,7 +316,7 @@ impl Control for AssetItem {
                     flip_y,
                     color,
                 } => {
-                    ui.send(self.preview, ImageMessage::Texture(texture.clone()));
+                    ui.send(self.preview, ImageMessage::Texture(texture.clone().into()));
                     ui.send(self.preview, ImageMessage::Flip(*flip_y));
                     ui.send(
                         self.preview,
@@ -396,31 +395,48 @@ impl AssetItemBuilder {
                 .with_width(DEFAULT_SIZE)
                 .with_height(DEFAULT_SIZE),
         )
-        .with_opt_texture(self.icon)
+        .with_opt_texture(self.icon.into())
         .build(ctx);
 
+        let is_built_in = resource_manager
+            .built_in_resources
+            .is_built_in_resource_path(&self.path);
+        let foreground = if is_built_in {
+            ctx.style.property(WorldViewer::INSTANCE_BRUSH)
+        } else {
+            ctx.style.property(Style::BRUSH_TEXT)
+        };
+        let tooltip = if is_built_in {
+            format!("[Built-in Resource] {}", self.path.display())
+        } else {
+            format!("{}", self.path.display())
+        };
         let text_border = BorderBuilder::new(
             WidgetBuilder::new()
                 .on_row(1)
-                .with_tooltip(make_tooltip(ctx, &format!("{}", self.path.display())))
+                .with_tooltip(make_tooltip(ctx, &tooltip))
                 .with_foreground(Brush::Solid(Color::TRANSPARENT).into())
                 .with_background(
                     ctx.style
                         .property(AssetItem::DESELECTED_TEXT_BORDER_BACKGROUND),
                 )
                 .with_child(
-                    TextBuilder::new(WidgetBuilder::new().with_margin(Thickness::uniform(2.0)))
-                        .with_vertical_text_alignment(VerticalAlignment::Center)
-                        .with_horizontal_text_alignment(HorizontalAlignment::Center)
-                        .with_wrap(WrapMode::Word)
-                        .with_text(
-                            self.path
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_string(),
-                        )
-                        .build(ctx),
+                    TextBuilder::new(
+                        WidgetBuilder::new()
+                            .with_foreground(foreground)
+                            .with_margin(Thickness::uniform(2.0)),
+                    )
+                    .with_vertical_text_alignment(VerticalAlignment::Center)
+                    .with_horizontal_text_alignment(HorizontalAlignment::Center)
+                    .with_wrap(WrapMode::Word)
+                    .with_text(
+                        self.path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .to_string(),
+                    )
+                    .build(ctx),
                 ),
         )
         .with_pad_by_corner_radius(false)

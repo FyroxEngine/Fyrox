@@ -18,9 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{Editor, Message, fyrox::gui::message::UiMessage};
-use fyrox::core::define_as_any_trait;
-use fyrox::engine::ApplicationLoopController;
+use crate::{
+    Editor, Message,
+    fyrox::{
+        core::define_as_any_trait, core::dyntype::DynTypeConstructorContainer,
+        engine::ApplicationLoopController, gui::message::UiMessage,
+    },
+    settings::Settings,
+};
+use fyrox::gui::dock::config::DockingManagerLayoutDescriptor;
+use fyrox::gui::key::HotKey;
 
 define_as_any_trait!(EditorPluginAsAny => EditorPlugin);
 
@@ -44,8 +51,31 @@ define_as_any_trait!(EditorPluginAsAny => EditorPlugin);
 /// their content **must** be done via _commands_. [Command](https://en.wikipedia.org/wiki/Command_pattern) is a standard
 /// pattern that encapsulates an action. Command pattern is used for undo/redo functionality.
 pub trait EditorPlugin: EditorPluginAsAny {
+    /// This method is called when the plugin was just added to the editor. At this point the editor
+    /// is not fully initialized yet. This method is typically used to register dynamic types that
+    /// can be stored in editor settings.
+    fn on_register(
+        &mut self,
+        #[allow(unused_variables)] dyn_type_constructors: &DynTypeConstructorContainer,
+    ) {
+    }
+
+    /// This method is called when the editor settings are fully loaded and can be used to add default
+    /// settings for the plugin.
+    fn on_settings_loaded(&mut self, #[allow(unused_variables)] settings: &mut Settings) {}
+
     /// This method is called right after the editor was fully initialized. It is guaranteed to be called only once.
     fn on_start(&mut self, #[allow(unused_variables)] editor: &mut Editor) {}
+
+    /// This method is called when the layout of the editor is about to change. It should be used to
+    /// create all the windows that the new layout contains. This is needed because the new layout
+    /// can be applied only to existing windows by their names.
+    fn on_before_layout_changed(
+        &mut self,
+        #[allow(unused_variables)] layout: &DockingManagerLayoutDescriptor,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) {
+    }
 
     /// This method is called when the editor is about to close. It is guaranteed to be called only once.
     fn on_exit(&mut self, #[allow(unused_variables)] editor: &mut Editor) {}
@@ -128,6 +158,22 @@ pub trait EditorPlugin: EditorPluginAsAny {
         #[allow(unused_variables)] message: &Message,
         #[allow(unused_variables)] editor: &mut Editor,
     ) {
+    }
+
+    fn on_hot_key_pressed(
+        &mut self,
+        #[allow(unused_variables)] hotkey: &HotKey,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) -> bool {
+        false
+    }
+
+    fn on_hot_key_released(
+        &mut self,
+        #[allow(unused_variables)] hotkey: &HotKey,
+        #[allow(unused_variables)] editor: &mut Editor,
+    ) -> bool {
+        false
     }
 }
 

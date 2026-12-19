@@ -66,6 +66,7 @@ use crate::{
     },
 };
 use fxhash::FxHashMap;
+use fyrox_core::err;
 use fyrox_core::pool::ObjectOrVariant;
 use fyrox_ui::{UiNode, UserInterface};
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,11 @@ impl PrefabData for Model {
     #[inline]
     fn graph(&self) -> &Self::Graph {
         &self.scene.graph
+    }
+
+    #[inline]
+    fn graph_mut(&mut self) -> &mut Self::Graph {
+        &mut self.scene.graph
     }
 
     #[inline]
@@ -502,9 +508,7 @@ impl ModelResourceExtension for ModelResource {
 
     fn begin_instantiation<'a>(&'a self, dest_scene: &'a mut Scene) -> InstantiationContext<'a> {
         if !self.is_ok() {
-            Log::err(format!(
-                "Instantiating a model from a resource that is not loaded: {self:?}"
-            ));
+            err!("Instantiating a model from a resource that is not loaded: {self:?}");
         }
         InstantiationContext {
             model: self,
@@ -851,9 +855,5 @@ impl Model {
     /// handle and a reference to the found node. If nothing is found, it returns [`None`].
     pub fn find_node_by_name(&self, name: &str) -> Option<(Handle<Node>, &Node)> {
         self.scene.graph.find_by_name_from_root(name)
-    }
-
-    pub(crate) fn get_scene_mut(&mut self) -> &mut Scene {
-        &mut self.scene
     }
 }

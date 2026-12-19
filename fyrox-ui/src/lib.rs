@@ -237,6 +237,7 @@ mod build;
 pub mod button;
 pub mod canvas;
 pub mod check_box;
+pub mod clipboard;
 pub mod color;
 mod control;
 pub mod curve;
@@ -302,7 +303,7 @@ use crate::{
     constructor::WidgetConstructorContainer,
     container::WidgetContainer,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix3, Vector2},
         color::Color,
         futures::future::join_all,
@@ -2225,6 +2226,16 @@ impl UserInterface {
         }
     }
 
+    pub fn broadcast<T: MessageData + Clone>(
+        &self,
+        handles: impl IntoIterator<Item = Handle<UiNode>>,
+        payload: T,
+    ) {
+        for handle in handles {
+            self.send(handle, payload.clone())
+        }
+    }
+
     pub fn send_sync_many<const N: usize, T: MessageData>(
         &self,
         handle: Handle<impl ObjectOrVariant<UiNode>>,
@@ -3653,7 +3664,7 @@ impl UserInterface {
         resource_manager: ResourceManager,
         io: &dyn ResourceIo,
     ) -> Result<(Self, Vec<u8>), VisitError> {
-        if !resource_manager.registry_is_loaded() {
+        if !resource_manager.is_registry_loaded() {
             return Err("The resource registry is unavailable!".to_string().into());
         }
         let (mut ui, data) = {
@@ -3696,6 +3707,11 @@ impl PrefabData for UserInterface {
 
     #[inline]
     fn graph(&self) -> &Self::Graph {
+        self
+    }
+
+    #[inline]
+    fn graph_mut(&mut self) -> &mut Self::Graph {
         self
     }
 

@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::interaction::{InteractionMode, make_interaction_mode_button};
+use crate::scene::controller::SceneController;
 use crate::{
     fyrox::graph::SceneGraph,
     fyrox::{
@@ -30,16 +32,13 @@ use crate::{
         engine::Engine,
         gui::{BuildContext, UiNode, widget::WidgetMessage},
     },
-    interaction::{InteractionMode, make_interaction_mode_button},
+    fyrox::{gui::border::Border, gui::button::Button, gui::image::Image},
+    game_scene::{Selection, commands::ChangeSelectionCommand},
     message::MessageSender,
-    scene::commands::ChangeSelectionCommand,
-    scene::{Selection, controller::SceneController},
     settings::Settings,
     ui_scene::{UiScene, UiSelection},
 };
-use fyrox::gui::border::Border;
-use fyrox::gui::button::Button;
-use fyrox::gui::image::Image;
+use fyrox::gui::key::HotKey;
 
 pub mod move_mode;
 
@@ -200,8 +199,12 @@ impl InteractionMode for UiSelectInteractionMode {
         _editor_selection: &Selection,
         _controller: &mut dyn SceneController,
         _engine: &mut Engine,
-        _settings: &Settings,
+        _settings: &mut Settings,
     ) {
+    }
+
+    fn activation_hotkey(&self, settings: &Settings) -> Option<HotKey> {
+        Some(settings.key_bindings.enable_select_mode)
     }
 
     fn make_button(&mut self, ctx: &mut BuildContext, selected: bool) -> Handle<Button> {

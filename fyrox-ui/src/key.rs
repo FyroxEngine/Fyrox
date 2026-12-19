@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 
 /// Hot key is a combination of a key code with an arbitrary set of keyboard modifiers (such as Ctrl, Shift, Alt keys).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Reflect, Default, Visit)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Reflect, Default, Visit)]
 #[reflect(type_uuid = "ce03ca6f-078a-42bb-98ac-232f5427da2a")]
 pub enum HotKey {
     /// Unset hot key. Does nothing. This is the default value.
@@ -283,7 +283,7 @@ impl Control for HotKeyEditor {
         if let Some(HotKeyEditorMessage::Value(value)) = message.data_for(self.handle)
             && value != &*self.value
         {
-            self.value.set_value_and_mark_modified(value.clone());
+            self.value.set_value_and_mark_modified(*value);
             ui.send(*self.text, TextMessage::Text(format!("{}", *self.value)));
             ui.try_send_response(message);
         }

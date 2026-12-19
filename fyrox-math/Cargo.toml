@@ -11,7 +11,7 @@ include = ["/src/**/*", "/Cargo.toml", "/LICENSE"]
 homepage = "https://fyrox.rs"
 documentation = "https://docs.rs/fyrox-math"
 repository = "https://github.com/FyroxEngine/Fyrox"
-rust-version = "1.94"
+rust-version = "1.98"
 
 [dependencies]
 rectutils = "0.7.0"

@@ -20,7 +20,6 @@
 
 use super::iter::*;
 use super::simplify::*;
-use crate::core::log::Log;
 use crate::core::math::curve::{Curve, CurveKey, CurveKeyKind};
 use crate::core::pool::Handle;
 use crate::fxhash::FxHashSet;
@@ -32,6 +31,7 @@ use crate::scene::graph::Graph;
 use crate::scene::mesh::Mesh;
 use crate::scene::node::Node;
 use fyrox_animation::track::TrackBinding;
+use fyrox_core::err;
 use fyrox_graph::SceneGraph;
 use gltf::Buffer;
 use gltf::animation::Channel;
@@ -292,10 +292,10 @@ pub fn import_animations(
             import.simplify_curves();
             imports.push(import);
         } else {
-            Log::err(format!(
+            err!(
                 "Failed to import animation: {}",
                 animation.name().unwrap_or("[Unnamed]")
-            ));
+            );
         }
     }
     remove_fixed_targets(imports.as_mut_slice(), graph);

@@ -22,12 +22,11 @@
 //! structure or enumeration recursively. It's primary usage is provide unified and simple way of introspection.
 //! See [`Inspector`] docs for more info and usage examples.
 
-use crate::brush::Brush;
-use crate::style::resource::StyleResourceExt;
-use crate::style::{Style, StyledProperty};
+use crate::clipboard::ClipboardContainer;
 use crate::{
     BuildContext, Control, RcUiNodeHandle, Thickness, UiNode, UserInterface, VerticalAlignment,
     border::BorderBuilder,
+    brush::Brush,
     check_box::{CheckBox, CheckBoxBuilder},
     core::{
         algebra::Vector2,
@@ -37,7 +36,7 @@ use crate::{
         reflect::{self, CastError, Reflect, ReflectPathError, prelude::*},
         visitor::prelude::*,
     },
-    expander::ExpanderBuilder,
+    expander::{Expander, ExpanderBuilder, ExpanderMessage},
     formatted_text::WrapMode,
     grid::{Column, GridBuilder, Row},
     inspector::editors::{
@@ -48,7 +47,9 @@ use crate::{
     message::{DeliveryMode, MessageData, MessageDirection, UiMessage},
     popup::{Popup, PopupBuilder, PopupMessage},
     stack_panel::{StackPanel, StackPanelBuilder},
+    style::{Style, StyledProperty, resource::StyleResourceExt},
     text::{Text, TextBuilder},
+    text_box::TextBox,
     utils::{ArrowDirection, make_arrow, make_simple_tooltip},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
@@ -141,7 +142,7 @@ impl FieldAction {
                 {
                     match property {
                         FieldAction::InspectableAction(inspectable) => {
-                            return format!("[{}].{}", index, inspectable.path());
+                            return format!("[{}]{}", index, inspectable.path());
                         }
                         _ => return format!("[{index}]"),
                     }
@@ -577,6 +578,10 @@ pub enum InspectorMessage {
     },
     /// Inspector context was changed.
     ContextChanged,
+    /// Expands all collapsible areas in the inspector and all descendants.
+    ExpandAll,
+    /// Collapses all collapsible areas in the inspector and all descendants.
+    CollapseAll,
 }
 impl MessageData for InspectorMessage {}
 
@@ -676,6 +681,7 @@ impl Deref for InspectorEnvironmentContainer {
 ///     // by the inspector.
 ///     let context = InspectorContext::from_object(InspectorContextArgs{
 ///         object: &my_object,
+///         root_object: &my_object,
 ///         ctx,
 ///         definition_container: Arc::new(definition_container),
 ///         environment: None,
@@ -720,18 +726,60 @@ crate::define_widget_deref!(Inspector);
 
 impl Inspector {
     pub fn apply_filter(&self, filter_text: &str, ui: &UserInterface) {
+        fn find_inspectors_recursive(
+            handle: Handle<UiNode>,
+            ui: &UserInterface,
+            inspectors: &mut Vec<Handle<UiNode>>,
+        ) {
+            let node = ok_or_return!(ui.try_get(handle));
+
+            // We're interested only in one nesting layer of inspectors.
+            if node.cast::<Inspector>().is_some() {
+                inspectors.push(handle);
+                return;
+            }
+
+            for child in node.children() {
+                find_inspectors_recursive(*child, ui, inspectors)
+            }
+        }
+
         fn make_visible_recursive(inspector: Handle<UiNode>, ui: &UserInterface) {
             let inspector = ok_or_return!(ui.try_get_of_type::<Inspector>(inspector));
             for entry in inspector.context.entries.iter() {
-                let sub_inspector = ui.find_handle(entry.property_editor, &mut |node| {
-                    node.is_or_has_field::<Inspector>()
-                });
-                if sub_inspector.is_some() {
+                let mut inspectors = Vec::default();
+                find_inspectors_recursive(entry.property_editor, ui, &mut inspectors);
+                for sub_inspector in inspectors {
                     make_visible_recursive(sub_inspector, ui);
                 }
 
                 ui.send(entry.property_container, WidgetMessage::Visibility(true));
             }
+        }
+
+        fn filter(filter_text: &str, other: &str) -> bool {
+            let other = other.to_lowercase();
+            other.contains(filter_text)
+                || rust_fuzzy_search::fuzzy_compare(filter_text, other.as_str()) >= 0.5
+        }
+
+        fn check_text(filter_text: &str, from: Handle<UiNode>, ui: &UserInterface) -> bool {
+            for (_, n) in ui.traverse_iter(from) {
+                if n.is_or_has_field::<Inspector>() {
+                    break;
+                }
+                let text = if let Some(text) = n.cast::<Text>() {
+                    Some(text.text())
+                } else {
+                    n.cast::<TextBox>().map(|text_box| text_box.text())
+                };
+                if let Some(text) = text
+                    && filter(filter_text, &text)
+                {
+                    return true;
+                }
+            }
+            false
         }
 
         fn filter_recursive(
@@ -743,16 +791,17 @@ impl Inspector {
 
             let mut is_any_match = false;
             for entry in inspector.context.entries.iter() {
-                let display_name = entry.property_display_name.to_lowercase();
-                let mut is_visible = filter_text.is_empty()
-                    || display_name.contains(filter_text)
-                    || rust_fuzzy_search::fuzzy_compare(filter_text, display_name.as_str()) >= 0.5;
+                let mut is_visible =
+                    filter_text.is_empty() || filter(filter_text, &entry.property_display_name);
 
                 if !is_visible {
-                    let sub_inspector = ui.find_handle(entry.property_editor, &mut |node| {
-                        node.is_or_has_field::<Inspector>()
-                    });
-                    if sub_inspector.is_some() {
+                    is_visible |= check_text(filter_text, entry.property_container, ui);
+                }
+
+                if !is_visible {
+                    let mut inspectors = Vec::default();
+                    find_inspectors_recursive(entry.property_editor, ui, &mut inspectors);
+                    for sub_inspector in inspectors {
                         is_visible |= filter_recursive(filter_text, sub_inspector, ui);
                     }
                 }
@@ -779,7 +828,7 @@ impl Inspector {
         message: &UiMessage,
         ui: &mut UserInterface,
         object: &mut dyn Reflect,
-        clipboard_value: &mut Option<Box<dyn Reflect>>,
+        clipboard: &mut ClipboardContainer,
     ) {
         if let Some(inspector_message) = message.data::<InspectorMessage>()
             && ui.has_descendant_or_equal(message.destination(), inspector)
@@ -789,7 +838,7 @@ impl Inspector {
                 inspector_message,
                 ui,
                 object,
-                clipboard_value,
+                clipboard,
             );
         }
     }
@@ -799,7 +848,7 @@ impl Inspector {
         msg: &InspectorMessage,
         ui: &mut UserInterface,
         object: &mut dyn Reflect,
-        clipboard_value: &mut Option<Box<dyn Reflect>>,
+        clipboard: &mut ClipboardContainer,
     ) {
         let object_type_name = object.type_info_ref().type_name;
 
@@ -812,8 +861,8 @@ impl Inspector {
                     if let Ok(field) = result {
                         can_clone = field.try_clone_box().is_some();
 
-                        if let Some(clipboard_value) = clipboard_value {
-                            can_paste = field.type_id() == (**clipboard_value).type_id();
+                        if let Some(clipboard_value) = clipboard.content_ref_raw() {
+                            can_paste = field.type_id() == clipboard_value.type_id();
                         }
                     }
                 });
@@ -830,7 +879,7 @@ impl Inspector {
                 object.resolve_path(path, &mut |field| {
                     if let Ok(field) = field {
                         if let Some(field) = field.try_clone_box() {
-                            clipboard_value.replace(field);
+                            clipboard.set_content_raw(field);
                         } else {
                             err!(
                                 "Unable to clone the field {}, because it is non-cloneable! \
@@ -851,7 +900,7 @@ impl Inspector {
             InspectorMessage::PasteValue { dest } => {
                 let mut pasted = false;
 
-                if let Some(value) = clipboard_value.as_ref() {
+                if let Some(value) = clipboard.content_ref_raw() {
                     if let Some(value) = value.try_clone_box() {
                         let mut value = Some(value);
                         object.resolve_path_mut(dest, &mut |field| {
@@ -888,9 +937,15 @@ impl Inspector {
                 if pasted && let Ok(inspector) = ui.try_get(inspector) {
                     let ctx = inspector.context.clone();
 
-                    if let Err(errs) =
-                        ctx.sync(object, ui, 0, true, Default::default(), Default::default())
-                    {
+                    if let Err(errs) = ctx.sync(
+                        object,
+                        ui,
+                        object,
+                        0,
+                        true,
+                        Default::default(),
+                        Default::default(),
+                    ) {
                         for err in errs {
                             Log::err(err.to_string());
                         }
@@ -1051,6 +1106,7 @@ pub struct InspectorContext {
     pub environment: Option<InspectorEnvironmentContainer>,
     /// Type id of the object for which the context was created.
     pub object_type_id: TypeId,
+    pub object_id: u64,
     /// A width of the property name column.
     pub name_column_width: f32,
     pub hide_name_column: bool,
@@ -1082,6 +1138,7 @@ impl Default for InspectorContext {
             ),
             environment: None,
             object_type_id: ().type_id(),
+            object_id: 0,
             name_column_width: 150.0,
             hide_name_column: false,
             has_parent_object: false,
@@ -1169,13 +1226,13 @@ fn make_expander_check_box(
     handle
 }
 
-/// Build an [Expander](crate::expander::Expander) widget to contain an editor.
+/// Build an [`Expander`] widget to contain an editor.
 /// * layer_index: How deeply nested is the editor? This controls the width of the left margine.
 /// * property_name: The name to use as the label for the expander.
 /// * description: The tooltip for the editor.
-/// * header: See [Expander](crate::expander::Expander) docs for an explanation of expander headers.
+/// * header: See [`Expander`] docs for an explanation of expander headers.
 /// * content: The editor widget to be shown or hidden.
-/// * ctx: The [BuildContext] to make it possible to create the widget.
+/// * ctx: The [`BuildContext`] to make it possible to create the widget.
 pub fn make_expander_container(
     layer_index: usize,
     property_name: &str,
@@ -1313,6 +1370,8 @@ fn assign_tab_indices(container: Handle<impl ObjectOrVariant<UiNode>>, ui: &mut 
 }
 
 pub struct InspectorContextArgs<'a, 'b, 'c> {
+    /// Must be equal to `object` when `layer_index==0`.
+    pub root_object: &'a dyn Reflect,
     pub object: &'a dyn Reflect,
     pub ctx: &'b mut BuildContext<'c>,
     pub definition_container: Arc<PropertyEditorDefinitionContainer>,
@@ -1328,6 +1387,10 @@ pub struct InspectorContextArgs<'a, 'b, 'c> {
     /// [`crate::core::variable::InheritableVariable`] properties, primarily to hide "Revert" button
     /// when it does nothing (when there's no parent object).
     pub has_parent_object: bool,
+}
+
+fn fat_ptr_to_addr(object: &dyn Reflect) -> u64 {
+    object as *const dyn Reflect as *const () as u64
 }
 
 impl InspectorContext {
@@ -1346,6 +1409,7 @@ impl InspectorContext {
     /// * filter: A filter function that controls whether each field will be included in the inspector.
     pub fn from_object(context: InspectorContextArgs) -> Self {
         let InspectorContextArgs {
+            root_object,
             object,
             ctx,
             definition_container,
@@ -1388,6 +1452,7 @@ impl InspectorContext {
 
                     let editor = match definition.property_editor.create_instance(
                         PropertyEditorBuildContext {
+                            root_object,
                             build_context: ctx,
                             property_info: info,
                             environment: environment.clone(),
@@ -1448,9 +1513,7 @@ impl InspectorContext {
                             container
                         }
                         Err(e) => {
-                            Log::err(format!(
-                                "Unable to create property editor instance: Reason {e:?}"
-                            ));
+                            err!("Unable to create property editor instance: Reason {e:?}");
                             make_simple_property_container(
                                 create_header(ctx, info.display_name, 0.0, None, layer_index),
                                 TextBuilder::new(WidgetBuilder::new().on_row(i).on_column(1))
@@ -1548,6 +1611,7 @@ impl InspectorContext {
             property_definitions: definition_container,
             environment,
             object_type_id: object_type_id(object),
+            object_id: fat_ptr_to_addr(object),
             name_column_width,
             hide_name_column,
             has_parent_object,
@@ -1568,12 +1632,15 @@ impl InspectorContext {
         &self,
         object: &dyn Reflect,
         ui: &mut UserInterface,
+        root_object: &dyn Reflect,
         layer_index: usize,
         generate_property_string_values: bool,
         filter: PropertyFilter,
         base_path: String,
     ) -> Result<(), Vec<InspectorError>> {
-        if object_type_id(object) != self.object_type_id {
+        if object_type_id(object) != self.object_type_id
+            || fat_ptr_to_addr(object) != self.object_id
+        {
             return Err(vec![InspectorError::OutOfSync]);
         }
 
@@ -1592,6 +1659,7 @@ impl InspectorContext {
                 {
                     if let Some(property_editor) = self.find_property_editor(info.name) {
                         let ctx = PropertyEditorMessageContext {
+                            root_object,
                             instance: property_editor.property_editor,
                             ui,
                             property_info: info,
@@ -1665,6 +1733,14 @@ impl Control for Inspector {
     fn handle_routed_message(&mut self, ui: &mut UserInterface, message: &mut UiMessage) {
         self.widget.handle_routed_message(ui, message);
 
+        fn set_expanders_expanded_state(from: Handle<UiNode>, ui: &UserInterface, expanded: bool) {
+            for (h, w) in ui.traverse_iter(from) {
+                if w.self_or_field_ref::<Expander>().is_some() {
+                    ui.send(h, ExpanderMessage::Expand(expanded));
+                }
+            }
+        }
+
         if let Some(msg) = message.data_for::<InspectorMessage>(self.handle) {
             match msg {
                 InspectorMessage::Context(ctx) => {
@@ -1692,6 +1768,12 @@ impl Control for Inspector {
                         self.context.menu.paste_value,
                         WidgetMessage::Enabled(*can_paste),
                     );
+                }
+                InspectorMessage::ExpandAll => {
+                    set_expanders_expanded_state(self.context.stack_panel.to_base(), ui, true);
+                }
+                InspectorMessage::CollapseAll => {
+                    set_expanders_expanded_state(self.context.stack_panel.to_base(), ui, false);
                 }
                 _ => (),
             }

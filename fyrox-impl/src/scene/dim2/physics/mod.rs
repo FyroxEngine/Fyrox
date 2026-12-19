@@ -25,7 +25,7 @@ pub mod character;
 use super::collider::GeometrySource;
 use crate::{
     core::{
-        BiDirHashMap, ImmutableString, SafeLock,
+        BiDirHashMap, ImmutableString, MutexSafeLock,
         algebra::{
             Isometry2, Isometry3, Matrix4, Point2, Rotation3, Translation2, Translation3,
             UnitComplex, UnitQuaternion, UnitVector2, Vector2, Vector3,

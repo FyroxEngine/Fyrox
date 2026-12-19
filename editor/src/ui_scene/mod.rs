@@ -26,6 +26,7 @@ pub mod menu;
 pub mod selection;
 pub mod utils;
 
+use crate::scene::controller::SceneController;
 use crate::{
     Message,
     asset::item::AssetItem,
@@ -40,12 +41,14 @@ use crate::{
             math::Rect,
             pool::{ErasedHandle, Handle},
         },
+        core::{ok_or_continue, some_or_return},
         engine::{Engine, GraphicsContext},
         fxhash::FxHashSet,
         graph::SceneGraph,
         gui::{
             UiNode, UiUpdateSwitches, UserInterface, UserInterfaceResourceExtension,
             brush::Brush,
+            clipboard::ClipboardContainer,
             draw::{CommandTexture, Draw},
             file_browser::FileType,
             message::{KeyCode, MessageDirection, MouseButton, UiMessage},
@@ -54,18 +57,15 @@ use crate::{
         resource::texture::{TextureKind, TextureResource, TextureResourceExtension},
         scene::SceneContainer,
     },
+    game_scene::{Selection, commands::ChangeSelectionCommand, selector::HierarchyNode},
     message::MessageSender,
     plugins::inspector::editors::handle::{
         HandlePropertyEditorHierarchyMessage, HandlePropertyEditorNameMessage,
     },
-    scene::{
-        Selection, commands::ChangeSelectionCommand, controller::SceneController,
-        selector::HierarchyNode,
-    },
     settings::{Settings, keys::KeyBindings},
     ui_scene::{
-        clipboard::Clipboard,
-        commands::{UiSceneContext, graph::AddUiPrefabCommand},
+        clipboard::UiSceneClipboardPayload,
+        commands::{UiSceneContext, graph::AddUiPrefabCommand, graph::PasteWidgetCommand},
         selection::UiSelection,
         utils::make_widget_name,
     },
@@ -81,7 +81,6 @@ pub struct UiScene {
     pub ui: UserInterface,
     pub render_target: TextureResource,
     pub message_sender: MessageSender,
-    pub clipboard: Clipboard,
     pub preview_instance: Option<PreviewInstance>,
     pub ui_update_switches: UiUpdateSwitches,
 }
@@ -92,7 +91,6 @@ impl UiScene {
             ui,
             render_target: TextureResource::new_render_target(200, 200),
             message_sender,
-            clipboard: Default::default(),
             preview_instance: None,
             ui_update_switches: UiUpdateSwitches {
                 // Disable update for everything.
@@ -107,6 +105,15 @@ impl UiScene {
                 .do_command(ChangeSelectionCommand::new(Selection::new(
                     UiSelection::single_or_empty(handle.into()),
                 )))
+        }
+    }
+
+    fn invalidate_selection(&mut self, selection: &mut Selection) {
+        let ui_selection = some_or_return!(selection.as_ui());
+        for widget in ui_selection.widgets.iter() {
+            let widget = ok_or_continue!(self.ui.try_get_mut(*widget));
+            widget.invalidate_layout();
+            widget.request_update_visibility();
         }
     }
 }
@@ -237,15 +244,15 @@ impl SceneController for UiScene {
             // the rule of one place of execution, only commands allowed to modify the scene.
             let sub_graph = self.ui.take_reserve_sub_graph(preview.instance);
 
-            let group = vec![
-                Command::new(AddUiPrefabCommand::new(sub_graph)),
-                // We also want to select newly instantiated model.
-                Command::new(ChangeSelectionCommand::new(Selection::new(
-                    UiSelection::single_or_empty(preview.instance),
-                ))),
-            ];
-
-            self.message_sender.do_command(CommandGroup::from(group));
+            let group = CommandGroup::new()
+                .with(AddUiPrefabCommand::new(sub_graph))
+                .with(
+                    // We also want to select newly instantiated model.
+                    ChangeSelectionCommand::new(Selection::new(UiSelection::single_or_empty(
+                        preview.instance,
+                    ))),
+                );
+            self.message_sender.do_command(group);
         }
     }
 
@@ -296,18 +303,19 @@ impl SceneController for UiScene {
         command: Command,
         selection: &mut Selection,
         _engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         UiSceneContext::exec(
             &mut self.ui,
             selection,
             self.message_sender.clone(),
-            &mut self.clipboard,
+            clipboard,
             |ctx| {
                 command_stack.do_command(command, ctx);
             },
         );
 
-        self.ui.invalidate_layout();
+        self.invalidate_selection(selection);
     }
 
     fn undo(
@@ -315,16 +323,17 @@ impl SceneController for UiScene {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         _engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         UiSceneContext::exec(
             &mut self.ui,
             selection,
             self.message_sender.clone(),
-            &mut self.clipboard,
+            clipboard,
             |ctx| command_stack.undo(ctx),
         );
 
-        self.ui.invalidate_layout();
+        self.invalidate_selection(selection);
     }
 
     fn redo(
@@ -332,16 +341,17 @@ impl SceneController for UiScene {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         _engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) {
         UiSceneContext::exec(
             &mut self.ui,
             selection,
             self.message_sender.clone(),
-            &mut self.clipboard,
+            clipboard,
             |ctx| command_stack.redo(ctx),
         );
 
-        self.ui.invalidate_layout();
+        self.invalidate_selection(selection);
     }
 
     fn clear_command_stack(
@@ -349,16 +359,17 @@ impl SceneController for UiScene {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         _scenes: &mut SceneContainer,
+        clipboard: &mut ClipboardContainer,
     ) {
         UiSceneContext::exec(
             &mut self.ui,
             selection,
             self.message_sender.clone(),
-            &mut self.clipboard,
+            clipboard,
             |ctx| command_stack.clear(ctx),
         );
 
-        self.ui.invalidate_layout();
+        self.invalidate_selection(selection);
     }
 
     fn on_before_render(&mut self, editor_selection: &Selection, engine: &mut Engine) {
@@ -435,12 +446,13 @@ impl SceneController for UiScene {
         command_stack: &mut CommandStack,
         _engine: &mut Engine,
         selection: &mut Selection,
+        clipboard: &mut ClipboardContainer,
     ) {
         UiSceneContext::exec(
             &mut self.ui,
             selection,
             self.message_sender.clone(),
-            &mut self.clipboard,
+            clipboard,
             |ctx| command_stack.clear(ctx),
         );
     }
@@ -487,6 +499,7 @@ impl SceneController for UiScene {
         command_stack: &mut CommandStack,
         selection: &mut Selection,
         _engine: &mut Engine,
+        clipboard: &mut ClipboardContainer,
     ) -> Vec<String> {
         command_stack
             .commands
@@ -497,7 +510,7 @@ impl SceneController for UiScene {
                     &mut self.ui,
                     selection,
                     self.message_sender.clone(),
-                    &mut self.clipboard,
+                    clipboard,
                     |ctx| {
                         name = c.name(ctx);
                     },
@@ -515,5 +528,43 @@ impl SceneController for UiScene {
         editor_selection
             .as_ui()
             .and_then(|s| self.ui.external_refs_summary(&s.widgets))
+    }
+
+    fn copy_selection_to_clipboard(
+        &self,
+        editor_selection: &Selection,
+        clipboard: &mut ClipboardContainer,
+        _engine: &Engine,
+    ) {
+        if let Some(ui_selection) = editor_selection.as_ui() {
+            let mut data = UiSceneClipboardPayload::default();
+            data.fill_from_selection(ui_selection, &self.ui);
+            clipboard.set_content(data);
+        }
+    }
+
+    fn paste_from_clipboard(
+        &self,
+        sender: &MessageSender,
+        editor_selection: &Selection,
+        clipboard: &mut ClipboardContainer,
+    ) {
+        if let Some(ui_selection) = editor_selection.as_ui()
+            && let Some(data) = clipboard.content_ref::<UiSceneClipboardPayload>()
+            && !data.is_empty()
+        {
+            let parent = ui_selection
+                .widgets
+                .first()
+                .cloned()
+                .unwrap_or(self.ui.root());
+            sender.do_command(PasteWidgetCommand::new(parent));
+        }
+    }
+
+    fn can_be_pasted(&self, clipboard: &ClipboardContainer) -> bool {
+        clipboard
+            .content_ref::<UiSceneClipboardPayload>()
+            .is_some_and(|data| !data.is_empty())
     }
 }

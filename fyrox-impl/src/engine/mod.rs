@@ -40,7 +40,6 @@ use crate::{
         untyped::ResourceKind,
     },
     core::{
-        SafeLock,
         algebra::Vector2,
         err,
         futures::{executor::block_on, future::join_all},
@@ -56,6 +55,7 @@ use crate::{
     event::Event,
     graph::SceneGraph,
     graphics::error::FrameworkError,
+    gui,
     gui::{
         RenderMode, UiContainer, UiUpdateSwitches, UserInterface,
         constructor::WidgetConstructorContainer,
@@ -78,7 +78,7 @@ use crate::{
     resource::{
         curve::{CurveResourceState, loader::CurveLoader},
         gltf::material::GLTF_SHADER,
-        model::{Model, ModelResource, loader::ModelLoader},
+        model::{Model, loader::ModelLoader},
         texture::{
             self, CompressionOptions, Texture, TextureImportOptions, TextureKind,
             TextureMinificationFilter, TextureResource, TextureResourceExtension,
@@ -113,12 +113,12 @@ use crate::{
 use crate::{core::math::Rect, gui::UiNode};
 use fxhash::{FxHashMap, FxHashSet};
 use fyrox_animation::AnimationTracksData;
-use fyrox_core::NameProvider;
 use fyrox_core::dyntype::DynTypeConstructorContainer;
+use fyrox_core::rwlock::RwLockSafeLock;
+use fyrox_core::{NameProvider, info};
+use fyrox_graph::dependency::ResourceDependencyGraph;
 use fyrox_graphics::server::SharedGraphicsServer;
-#[cfg(target_os = "windows")]
-use winit::dpi::{PhysicalPosition, PhysicalSize};
-
+use fyrox_resource::{Resource, collect_used_resources};
 use fyrox_sound::{
     buffer::{SoundBuffer, loader::SoundBufferLoader},
     renderer::hrtf::{HrirSphereLoader, HrirSphereResourceData},
@@ -127,7 +127,7 @@ use std::fmt::Debug;
 use std::{
     any::TypeId,
     cell::Cell,
-    collections::{HashSet, VecDeque},
+    collections::VecDeque,
     fmt::{Display, Formatter},
     io::Cursor,
     ops::{Deref, DerefMut},
@@ -140,6 +140,8 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+#[cfg(target_os = "windows")]
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{DeviceEvent, ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::{
@@ -644,8 +646,7 @@ impl ScriptProcessor {
             message_dispatcher: ScriptMessageDispatcher::new(rx),
         });
 
-        self.wait_list
-            .push(resource_manager.state().get_wait_context());
+        self.wait_list.push(resource_manager.get_wait_context());
     }
 
     fn handle_scripts(
@@ -940,77 +941,6 @@ impl ScriptProcessor {
     }
 }
 
-struct ResourceGraphVertex {
-    resource: ModelResource,
-    children: Vec<ResourceGraphVertex>,
-}
-
-impl ResourceGraphVertex {
-    pub fn new(model: ModelResource, resource_manager: ResourceManager) -> Self {
-        let mut children = Vec::new();
-
-        // Look for dependent resources.
-        let mut dependent_resources = HashSet::new();
-        for resource in resource_manager.state().iter() {
-            if let Some(other_model) = resource.try_cast::<Model>() {
-                let mut state = other_model.state();
-                if let Some(model_data) = state.data()
-                    && model_data
-                        .get_scene()
-                        .graph
-                        .linear_iter()
-                        .any(|n| n.resource.as_ref() == Some(&model))
-                {
-                    dependent_resources.insert(other_model.clone());
-                }
-            }
-        }
-
-        children.extend(
-            dependent_resources
-                .into_iter()
-                .map(|r| ResourceGraphVertex::new(r, resource_manager.clone())),
-        );
-
-        Self {
-            resource: model,
-            children,
-        }
-    }
-
-    pub fn resolve(&self) {
-        Log::info(format!(
-            "Resolving {} resource from dependency graph...",
-            self.resource.resource_uuid()
-        ));
-
-        // Wait until resource is fully loaded, then resolve.
-        if block_on(self.resource.clone()).is_ok() {
-            self.resource.data_ref().get_scene_mut();
-
-            for child in self.children.iter() {
-                child.resolve();
-            }
-        }
-    }
-}
-
-struct ResourceDependencyGraph {
-    root: ResourceGraphVertex,
-}
-
-impl ResourceDependencyGraph {
-    pub fn new(model: ModelResource, resource_manager: ResourceManager) -> Self {
-        Self {
-            root: ResourceGraphVertex::new(model, resource_manager),
-        }
-    }
-
-    pub fn resolve(&self) {
-        self.root.resolve()
-    }
-}
-
 /// A result returned by a graphics server constructor.
 pub type GraphicsServerConstructorResult = Result<(Window, SharedGraphicsServer), FrameworkError>;
 
@@ -1270,26 +1200,42 @@ pub(crate) fn initialize_resource_manager_loaders(
         default_import_options: Default::default(),
     };
 
-    let mut state = resource_manager.state();
+    for texture in gui::resources::all_resources() {
+        resource_manager.built_in_resources.add(texture);
+    }
 
     for shader in ShaderResource::standard_shaders() {
-        state.built_in_resources.add((*shader).clone());
+        resource_manager.built_in_resources.add((*shader).clone());
     }
-    state.built_in_resources.add(GLTF_SHADER.clone());
+    resource_manager.built_in_resources.add(GLTF_SHADER.clone());
 
     for texture in SkyBoxKind::built_in_skybox_textures() {
-        state.built_in_resources.add(texture.clone());
+        resource_manager.built_in_resources.add(texture.clone());
     }
 
-    state.built_in_resources.add(BUILT_IN_FONT.clone());
-    state.built_in_resources.add(BUILT_IN_BOLD.clone());
-    state.built_in_resources.add(BUILT_IN_ITALIC.clone());
-    state.built_in_resources.add(BOLD_ITALIC.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_FONT.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_BOLD.clone());
+    resource_manager
+        .built_in_resources
+        .add(BUILT_IN_ITALIC.clone());
+    resource_manager.built_in_resources.add(BOLD_ITALIC.clone());
 
-    state.built_in_resources.add(texture::PLACEHOLDER.clone());
-    state.built_in_resources.add(texture::PURE_COLOR.clone());
-    state.built_in_resources.add(style::DEFAULT_STYLE.clone());
-    state.built_in_resources.add(style::LIGHT_STYLE.clone());
+    resource_manager
+        .built_in_resources
+        .add(texture::PLACEHOLDER.clone());
+    resource_manager
+        .built_in_resources
+        .add(texture::PURE_COLOR.clone());
+    resource_manager
+        .built_in_resources
+        .add(style::DEFAULT_STYLE.clone());
+    resource_manager
+        .built_in_resources
+        .add(style::LIGHT_STYLE.clone());
 
     for material in [
         &*material::STANDARD,
@@ -1300,7 +1246,7 @@ pub(crate) fn initialize_resource_manager_loaders(
         &*material::STANDARD_PARTICLE_SYSTEM,
         &*material::STANDARD_WIDGET,
     ] {
-        state.built_in_resources.add(material.clone());
+        resource_manager.built_in_resources.add(material.clone());
     }
 
     for surface in [
@@ -1311,27 +1257,39 @@ pub(crate) fn initialize_resource_manager_loaders(
         &*surface::CONE,
         &*surface::TORUS,
     ] {
-        state.built_in_resources.add(surface.clone());
+        resource_manager.built_in_resources.add(surface.clone());
     }
 
-    state.constructors_container.add::<Texture>();
-    state.constructors_container.add::<Shader>();
-    state.constructors_container.add::<Model>();
-    state.constructors_container.add::<CurveResourceState>();
-    state.constructors_container.add::<SoundBuffer>();
-    state.constructors_container.add::<HrirSphereResourceData>();
-    state.constructors_container.add::<Material>();
-    state.constructors_container.add::<Font>();
-    state.constructors_container.add::<UserInterface>();
-    state.constructors_container.add::<SurfaceData>();
-    state.constructors_container.add::<TileSet>();
-    state.constructors_container.add::<TileMapBrush>();
-    state.constructors_container.add::<TileMapData>();
-    state.constructors_container.add::<CustomTileCollider>();
-    state.constructors_container.add::<AnimationTracksData>();
-    state.constructors_container.add::<Style>();
+    resource_manager.constructors_container.add::<Texture>();
+    resource_manager.constructors_container.add::<Shader>();
+    resource_manager.constructors_container.add::<Model>();
+    resource_manager
+        .constructors_container
+        .add::<CurveResourceState>();
+    resource_manager.constructors_container.add::<SoundBuffer>();
+    resource_manager
+        .constructors_container
+        .add::<HrirSphereResourceData>();
+    resource_manager.constructors_container.add::<Material>();
+    resource_manager.constructors_container.add::<Font>();
+    resource_manager
+        .constructors_container
+        .add::<UserInterface>();
+    resource_manager.constructors_container.add::<SurfaceData>();
+    resource_manager.constructors_container.add::<TileSet>();
+    resource_manager
+        .constructors_container
+        .add::<TileMapBrush>();
+    resource_manager.constructors_container.add::<TileMapData>();
+    resource_manager
+        .constructors_container
+        .add::<CustomTileCollider>();
+    resource_manager
+        .constructors_container
+        .add::<AnimationTracksData>();
+    resource_manager.constructors_container.add::<Style>();
 
-    let mut loaders = state.loaders.safe_lock();
+    let mut loaders = resource_manager.loaders.safe_write();
     let gltf_loader = super::resource::gltf::GltfLoader {
         resource_manager: resource_manager.clone(),
         default_import_options: Default::default(),
@@ -1476,7 +1434,7 @@ impl Engine {
         );
 
         let (rx, tx) = channel();
-        resource_manager.state().event_broadcaster.add(rx);
+        resource_manager.event_broadcaster.add(rx);
 
         let sound_engine = SoundEngine::without_device(SoundEngine::DEFAULT_SAMPLE_RATE);
 
@@ -1542,9 +1500,7 @@ impl Engine {
             });
 
             if let Err(err) = self.sound_engine.initialize_audio_output_device() {
-                Log::err(format!(
-                    "Unable to initialize audio output device! Reason: {err:?}"
-                ));
+                err!("Unable to initialize audio output device! Reason: {err:?}");
             }
 
             Ok(())
@@ -1678,9 +1634,7 @@ impl Engine {
         #[cfg(any(unix, windows))]
         {
             if let Err(message) = self.reload_dynamic_plugins(dt, controller, lag, on_reloaded) {
-                Log::err(format!(
-                    "Unable to reload dynamic plugins. Reason: {message}"
-                ))
+                err!("Unable to reload dynamic plugins. Reason: {message}")
             }
         }
     }
@@ -1713,9 +1667,7 @@ impl Engine {
 
         // Now that the plugins and scripts have made whatever changes are needed, we must respond
         // to those changes by updating the scenes and the state of the engine.
-
-        self.resource_manager.state().update(dt);
-        self.handle_model_events();
+        self.resource_manager.update(dt);
 
         let window_size = if let GraphicsContext::Initialized(ctx) = &mut self.graphics_context {
             let inner_size = ctx.window.inner_size();
@@ -2340,31 +2292,54 @@ impl Engine {
         }
     }
 
-    /// Handle hot-reloading of resources.
-    ///
-    /// Normally, this is called from `Engine::update()`.
-    /// You should only call this manually if you don't use that method.
-    pub fn handle_model_events(&mut self) {
+    /// Forces the engine to update all loaded dependent ui resources and propagate all the changes
+    /// to the existing user interfaces. Used in resource hot reloading and property inheritance.
+    pub fn resolve_dependent_uis(&mut self, ui_resource: Resource<UserInterface>) {
+        let id = ui_resource.resource_uuid();
+        info!("A UI resource {id} was reloaded, propagating changes...",);
+        ResourceDependencyGraph::new(ui_resource.clone(), self.resource_manager.clone()).resolve();
+        info!("Searching for UIs referencing the resource...");
+        // Resolve all user interfaces.
+        for (handle, ui) in self.user_interfaces.pair_iter_mut() {
+            let mut used_resources = FxHashSet::default();
+            collect_used_resources(ui, &mut used_resources);
+            if used_resources.contains(&ui_resource.clone().into_untyped()) {
+                info!("Propagating changes to {handle} UI...");
+                ui.resolve();
+            }
+        }
+    }
+
+    /// Forces the engine to update all loaded dependent model resources and propagate all the
+    /// changes to the existing scenes. Used in resource hot reloading and property inheritance.
+    pub fn resolve_dependent_scenes(&mut self, model: Resource<Model>) {
+        let id = model.resource_uuid();
+        info!("A model resource {id} was reloaded, propagating changes...",);
+        ResourceDependencyGraph::new(model.clone(), self.resource_manager.clone()).resolve();
+        info!("Searching for scenes referencing the resource...");
+        // Resolve all scenes.
+        for (handle, scene) in self.scenes.pair_iter_mut() {
+            let mut used_resources = FxHashSet::default();
+            collect_used_resources(scene, &mut used_resources);
+            if used_resources.contains(&model.clone().into_untyped()) {
+                info!("Propagating changes to {handle} scene...");
+                scene.resolve();
+            }
+        }
+    }
+
+    /// Handle hot-reloading of resources. Usually, this method is called from an executor automatically
+    /// in the beginning of the frame.
+    pub fn handle_resource_hot_reloading(&mut self) {
         while let Ok(event) = self.model_events_receiver.try_recv() {
-            if let ResourceEvent::Reloaded(resource) = event
-                && let Some(model) = resource.try_cast::<Model>()
-            {
-                Log::info(format!(
-                    "A model resource {} was reloaded, propagating changes...",
-                    model.resource_uuid()
-                ));
+            let ResourceEvent::Reloaded(resource) = event else {
+                continue;
+            };
 
-                // Build resource dependency graph and resolve it first.
-                ResourceDependencyGraph::new(model, self.resource_manager.clone()).resolve();
-
-                Log::info("Propagating changes to active scenes...");
-
-                // Resolve all scenes.
-                // TODO: This might be inefficient if there is bunch of scenes loaded,
-                // however this seems to be very rare case so it should be ok.
-                for scene in self.scenes.iter_mut() {
-                    scene.resolve();
-                }
+            if let Some(model) = resource.try_cast::<Model>() {
+                self.resolve_dependent_scenes(model);
+            } else if let Some(ui_resource) = resource.try_cast::<UserInterface>() {
+                self.resolve_dependent_uis(ui_resource);
             }
         }
     }
@@ -2650,8 +2625,13 @@ impl Engine {
 
         // Check every prefab for plugin content.
         let mut prefab_scenes = Vec::new();
-        let rm_state = self.resource_manager.state();
-        for resource in rm_state.resources().iter() {
+        for resource in self
+            .resource_manager
+            .resources
+            .safe_read()
+            .resources()
+            .iter()
+        {
             if let Some(model) = resource.try_cast::<Model>() {
                 let mut model_state = model.state();
                 if let Some(data) = model_state.data()
@@ -2666,7 +2646,6 @@ impl Engine {
                 }
             }
         }
-        drop(rm_state);
 
         // Search for script constructors, that belongs to dynamic plugins and remove them.
         let mut constructors = FxHashSet::default();
@@ -2720,8 +2699,13 @@ impl Engine {
         // Reload resources, that belongs to the plugin.
         {
             let mut resources_to_reload = FxHashSet::default();
-            let mut state = self.resource_manager.state();
-            for resource in state.resources().iter() {
+            for resource in self
+                .resource_manager
+                .resources
+                .safe_read()
+                .resources()
+                .iter()
+            {
                 let data = resource.lock();
                 if let ResourceState::Ok { ref data, .. } = data.state
                     && data.type_info_ref().assembly_name == plugin_assembly_name
@@ -2733,13 +2717,12 @@ impl Engine {
             for resource_to_reload in resources_to_reload.iter() {
                 Log::info(format!(
                     "Reloading {:?} resource, because it is used in plugin {plugin_assembly_name}",
-                    state.resource_path(resource_to_reload)
+                    self.resource_manager.resource_path(resource_to_reload)
                 ));
 
-                state.reload_resource(resource_to_reload.clone());
+                self.resource_manager
+                    .reload_resource(resource_to_reload.clone());
             }
-
-            drop(state);
 
             block_on(join_all(resources_to_reload));
         }

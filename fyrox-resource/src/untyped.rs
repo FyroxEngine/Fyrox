@@ -29,9 +29,8 @@ use crate::{
     state::{LoadError, ResourceState},
 };
 use fxhash::FxHasher64;
-use fyrox_core::SafeLock;
-use fyrox_core::log::Log;
 use fyrox_core::parking_lot::MutexGuard;
+use fyrox_core::{MutexSafeLock, err};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use std::{
@@ -183,7 +182,6 @@ impl Visit for ResourceHeader {
                 .expect(MISSING_RESOURCE_MANAGER)
                 .clone();
             let Some(mut data) = resource_manager
-                .state()
                 .constructors_container
                 .try_create(&actual_type_uuid)
             else {
@@ -275,7 +273,7 @@ impl Visit for UntypedResource {
     fn visit(&mut self, name: &str, visitor: &mut Visitor) -> VisitResult {
         let result = self.visit_with_type_uuid(name, None, visitor);
         if let Err(err) = &result {
-            Log::err(format!("Resource error for untyped resource: {err}"));
+            err!("Resource error for untyped resource: {err}");
             if let Ok(region) = visitor.enter_region(name) {
                 region.debug();
             }
@@ -346,7 +344,7 @@ impl UntypedResource {
                 .get::<ResourceManager>()
                 .expect("Resource manager must be available when deserializing resources!")
                 .clone();
-            resource_manager.state().request_resource(self);
+            resource_manager.request_untyped_resource(self);
             Ok(())
         } else {
             self.resource_uuid().visit("Uuid", &mut region)?;

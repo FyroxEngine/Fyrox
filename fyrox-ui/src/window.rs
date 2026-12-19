@@ -32,7 +32,7 @@ use crate::{
     brush::Brush,
     button::{ButtonBuilder, ButtonMessage},
     core::{
-        algebra::Vector2, color::Color, log::Log, math::Rect, pool::Handle, reflect::prelude::*,
+        algebra::Vector2, color::Color, math::Rect, pool::Handle, reflect::prelude::*,
         visitor::prelude::*,
     },
     decorator::DecoratorBuilder,
@@ -45,6 +45,7 @@ use crate::{
     vector_image::{Primitive, VectorImageBuilder},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
+use fyrox_core::err;
 use fyrox_core::pool::ObjectOrVariant;
 use fyrox_graph::{
     SceneGraph,
@@ -581,11 +582,11 @@ impl Control for Window {
                         // If we are opening the window with non-finite width and height, something
                         // has gone wrong, so correct it.
                         if !self.width().is_finite() {
-                            Log::err(format!("Window width was {}", self.width()));
+                            err!("Window width was {}", self.width());
                             self.set_width(200.0);
                         }
                         if !self.height().is_finite() {
-                            Log::err(format!("Window height was {}", self.height()));
+                            err!("Window height was {}", self.height());
                             self.set_height(200.0);
                         }
                     }

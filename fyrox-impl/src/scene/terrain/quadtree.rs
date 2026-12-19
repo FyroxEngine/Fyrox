@@ -24,11 +24,11 @@ use crate::{
     core::{
         algebra::{Matrix4, Vector2, Vector3},
         color::Color,
-        log::Log,
         math::{aabb::AxisAlignedBoundingBox, frustum::Frustum},
     },
     scene::debug::SceneDrawingContext,
 };
+use fyrox_core::err;
 
 /// A QuadTree represents the geometry of a chunk of a height map.
 /// It allows the chunk to be repeatedly split into four quadrants for increasing levels of detail.
@@ -232,15 +232,15 @@ impl QuadTreeNode {
         physical_size: Vector2<f32>,
     ) -> AxisAlignedBoundingBox {
         if self.size.x < 1 || self.size.y < 1 {
-            Log::err("Invalid Terrain quad tree node size");
+            err!("Invalid Terrain quad tree node size");
             return Default::default();
         }
         if height_map_size.x < 3 || height_map_size.y < 3 {
-            Log::err("Invalid Terrain height texture size");
+            err!("Invalid Terrain height texture size");
             return Default::default();
         }
         if self.position.x < 1 || self.position.y < 1 {
-            Log::err("Invalid Terrain quad tree node position");
+            err!("Invalid Terrain quad tree node position");
             return Default::default();
         }
         // Convert sizes from pixel sizes to mesh sizes.

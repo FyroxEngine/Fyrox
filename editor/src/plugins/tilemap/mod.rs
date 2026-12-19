@@ -23,6 +23,8 @@
 #![allow(clippy::collapsible_match)] // STFU
 #![warn(missing_docs)]
 
+mod alternates_editor;
+mod alternates_tab;
 mod autotile;
 mod brush_macro;
 mod collider_editor;
@@ -45,6 +47,8 @@ mod tile_prop_editor;
 pub mod tileset;
 mod wfc;
 
+use alternates_editor::*;
+use alternates_tab::*;
 use autotile::*;
 pub use brush_macro::*;
 use collider_editor::*;
@@ -110,14 +114,15 @@ use crate::fyrox::{
         },
     },
 };
+use crate::interaction::{InteractionMode, make_interaction_mode_button};
+use crate::scene::controller::SceneController;
 use crate::{
     Editor, Message,
-    interaction::{InteractionMode, make_interaction_mode_button},
+    game_scene::{GameScene, Selection},
     load_image,
     message::MessageSender,
     plugin::EditorPlugin,
     plugins::tilemap::{palette::PaletteMessage, preview::TileSetPreview, tileset::TileSetEditor},
-    scene::{GameScene, Selection, controller::SceneController},
     settings::Settings,
 };
 use fyrox::asset::manager::ResourceManager;
@@ -273,7 +278,7 @@ fn make_drawing_mode_button(
                 .with_width(width)
                 .with_height(height),
         )
-        .with_opt_texture(image)
+        .with_opt_texture(image.into())
         .build(ctx),
     )
     .build(ctx)
@@ -720,9 +725,16 @@ impl EditorPlugin for TileMapEditorPlugin {
             .asset_browser
             .preview_generators
             .add(TileSet::type_info().type_uuid, TileSetPreview);
-        let state = editor.engine.resource_manager.state();
-        state.constructors_container.add::<AutoTileInstance>();
-        state.constructors_container.add::<WfcInstance>();
+        editor
+            .engine
+            .resource_manager
+            .constructors_container
+            .add::<AutoTileInstance>();
+        editor
+            .engine
+            .resource_manager
+            .constructors_container
+            .add::<WfcInstance>();
     }
 
     fn on_exit(&mut self, editor: &mut Editor) {

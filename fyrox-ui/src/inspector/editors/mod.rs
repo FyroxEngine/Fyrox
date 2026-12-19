@@ -24,6 +24,7 @@
 use crate::inspector::InspectorEnvironmentContainer;
 use crate::message::MouseButton;
 use crate::style::{StyleProperty, StylePropertyContainer};
+use crate::tab_control::Tab;
 use crate::{
     BuildContext, HorizontalAlignment, Orientation, RcUiNodeHandle, RcUiNodeHandleInner, Thickness,
     UiNode, UserInterface, VerticalAlignment,
@@ -34,7 +35,7 @@ use crate::{
     button::Button,
     canvas::Canvas,
     core::{
-        SafeLock,
+        MutexSafeLock,
         algebra::{Matrix2, Matrix3, Matrix4, SMatrix, UnitQuaternion, Vector2, Vector3, Vector4},
         color::Color,
         color_gradient::ColorGradient,
@@ -76,7 +77,7 @@ use crate::{
             rect::RectPropertyEditorDefinition,
             refcell::RefCellPropertyEditorDefinition,
             string::StringPropertyEditorDefinition,
-            style::StyledPropertyEditorDefinition,
+            style::StyledPropertyNameEditorDefinition,
             texture_slice::TextureSlicePropertyEditorDefinition,
             utf32::Utf32StringPropertyEditorDefinition,
             uuid::UuidPropertyEditorDefinition,
@@ -161,6 +162,7 @@ pub mod vec;
 /// This structure is passed to [PropertyEditorDefinition::create_instance] in order to allow it to
 /// build a widget to allow a property to be edited.
 pub struct PropertyEditorBuildContext<'a, 'b, 'c, 'd> {
+    pub root_object: &'b dyn Reflect,
     /// General context for widget building to be used for creating the editor.
     pub build_context: &'a mut BuildContext<'c>,
     /// The FieldInfo of the property to edit, extracted from the object we are inspecting by reflection.
@@ -199,6 +201,7 @@ pub struct PropertyEditorBuildContext<'a, 'b, 'c, 'd> {
 /// This structure is passed to [PropertyEditorDefinition::create_message] in order to generate a message that will
 /// update the editor widget to the property's current value.
 pub struct PropertyEditorMessageContext<'a, 'b, 'c> {
+    pub root_object: &'b dyn Reflect,
     /// The handle of the widget that the message will be sent to. It should be an editor created by
     /// [PropertyEditorDefinition::create_instance].
     pub instance: Handle<UiNode>,
@@ -649,7 +652,21 @@ impl PropertyEditorDefinitionContainer {
         container.register_inheritable_vec_collection::<GradientPoint>();
         container.register_inheritable_vec_collection::<Primitive>();
 
+        container.register_inheritable_inspectable::<Tab>();
+        container.register_inheritable_vec_collection::<Tab>();
+
         container.register_inheritable_vec_collection::<usize>();
+        container.register_inheritable_vec_collection::<isize>();
+        container.register_inheritable_vec_collection::<f64>();
+        container.register_inheritable_vec_collection::<f32>();
+        container.register_inheritable_vec_collection::<i64>();
+        container.register_inheritable_vec_collection::<u64>();
+        container.register_inheritable_vec_collection::<i32>();
+        container.register_inheritable_vec_collection::<u32>();
+        container.register_inheritable_vec_collection::<i16>();
+        container.register_inheritable_vec_collection::<u16>();
+        container.register_inheritable_vec_collection::<i8>();
+        container.register_inheritable_vec_collection::<u8>();
 
         container.insert(RefCellPropertyEditorDefinition::<FormattedText>::new());
 
@@ -703,22 +720,27 @@ impl PropertyEditorDefinitionContainer {
         container.insert(EnumPropertyEditorDefinition::<char>::new_optional());
         container.insert(CharPropertyEditorDefinition);
 
+        container.insert(StyledPropertyNameEditorDefinition);
+
         // Styled.
         container.insert(InheritablePropertyEditorDefinition::<StyledProperty<f32>>::new());
-        container.insert(StyledPropertyEditorDefinition::<f32>::new());
-
+        container.insert(EnumPropertyEditorDefinition::<StyledProperty<f32>>::new());
         container.insert(InheritablePropertyEditorDefinition::<StyledProperty<Color>>::new());
-        container.insert(StyledPropertyEditorDefinition::<Color>::new());
-
+        container.insert(EnumPropertyEditorDefinition::<StyledProperty<Color>>::new());
         container.insert(InheritablePropertyEditorDefinition::<
             StyledProperty<Thickness>,
         >::new());
-        container.insert(StyledPropertyEditorDefinition::<Thickness>::new());
+        container.insert(EnumPropertyEditorDefinition::<StyledProperty<Thickness>>::new());
+        container.insert(InheritablePropertyEditorDefinition::<
+            StyledProperty<Option<TextureResource>>,
+        >::new());
+        container.insert(EnumPropertyEditorDefinition::<
+            StyledProperty<Option<TextureResource>>,
+        >::new());
 
         container.insert(InheritablePropertyEditorDefinition::<
             StyledProperty<TextureResource>,
         >::new());
-        container.insert(StyledPropertyEditorDefinition::<TextureResource>::new());
         container.insert(VecCollectionPropertyEditorDefinition::<
             StylePropertyContainer,
         >::new());
@@ -939,7 +961,7 @@ impl PropertyEditorDefinitionContainer {
 
     pub fn register_inheritable_styleable_inspectable<T>(&self)
     where
-        T: Reflect + Clone + PartialEq,
+        T: Reflect + Clone + PartialEq + Default + Send,
     {
         assert!(
             self.insert(InspectablePropertyEditorDefinition::<T>::new())
@@ -954,7 +976,7 @@ impl PropertyEditorDefinitionContainer {
                 .is_none()
         );
         assert!(
-            self.insert(StyledPropertyEditorDefinition::<T>::new())
+            self.insert(EnumPropertyEditorDefinition::<StyledProperty<T>>::new())
                 .is_none()
         );
     }
@@ -989,7 +1011,14 @@ impl PropertyEditorDefinitionContainer {
 
     pub fn register_inheritable_styleable_enum<T, E: Debug>(&self)
     where
-        T: InspectableEnum + VariantNames + AsRef<str> + FromStr<Err = E> + Debug + PartialEq,
+        T: InspectableEnum
+            + VariantNames
+            + AsRef<str>
+            + FromStr<Err = E>
+            + Debug
+            + PartialEq
+            + Default
+            + Send,
     {
         assert!(
             self.insert(EnumPropertyEditorDefinition::<T>::new())
@@ -1004,7 +1033,7 @@ impl PropertyEditorDefinitionContainer {
                 .is_none()
         );
         assert!(
-            self.insert(StyledPropertyEditorDefinition::<T>::new())
+            self.insert(EnumPropertyEditorDefinition::<StyledProperty<T>>::new())
                 .is_none()
         );
     }

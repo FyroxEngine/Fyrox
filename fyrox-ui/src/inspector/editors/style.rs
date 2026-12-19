@@ -18,21 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-//! Property editor for [`StyledProperty`]. It acts like a proxy to inner property, but also
+//! Property editor for StyledProperty. It acts like a proxy to inner property, but also
 //! adds a special "bind" button used to change style binding of the property.
 
-use crate::button::Button;
-use crate::list_view::ListView;
-use crate::message::MessageData;
-use crate::window::WindowAlignment;
+use crate::formatted_text::FormattedText;
+use crate::widget::WidgetMessage;
 use crate::{
     BuildContext, Control, HorizontalAlignment, Orientation, Thickness, UiNode, UserInterface,
     VerticalAlignment, Widget,
-    button::{ButtonBuilder, ButtonMessage},
+    border::BorderBuilder,
+    brush::Brush,
+    button::{Button, ButtonBuilder, ButtonMessage},
     core::{
-        ImmutableString, PhantomDataSendSync, pool::Handle, reflect::prelude::*,
+        ImmutableString,
+        algebra::{Matrix3, Vector2},
+        color::Color,
+        pool::Handle,
+        reflect::prelude::*,
         visitor::prelude::*,
     },
+    decorator::DecoratorBuilder,
     define_widget_deref,
     draw::DrawingContext,
     grid::{Column, GridBuilder, Row},
@@ -44,23 +49,24 @@ use crate::{
             PropertyEditorMessageContext, PropertyEditorTranslationContext,
         },
     },
-    list_view::{ListViewBuilder, ListViewMessage},
-    message::{OsEvent, UiMessage},
-    resources::BIND_ICON,
+    list_view::{ListView, ListViewBuilder, ListViewMessage},
+    message::{MessageData, OsEvent, UiMessage},
+    resources::{self, BIND_ICON},
+    searchbar::{SearchBar, SearchBarBuilder, SearchBarMessage},
     stack_panel::StackPanelBuilder,
-    style::{
-        Style, StyledProperty,
-        resource::{StyleResource, StyleResourceExt},
-    },
-    utils::{make_dropdown_list_option, make_simple_tooltip},
+    style::{StyleProperty, StylePropertyContainer, StyledPropertyName, resource::StyleResource},
+    text::{Text, TextBuilder, TextMessage},
+    utils::{ImageButtonBuilder, adjust_decorator},
     widget::WidgetBuilder,
-    window::{Window, WindowBuilder, WindowMessage, WindowTitle},
+    window::{Window, WindowAlignment, WindowBuilder, WindowMessage, WindowTitle},
 };
-use fyrox_core::algebra::{Matrix3, Vector2};
-use fyrox_graph::SceneGraph;
+use fyrox_core::err;
+use fyrox_resource::untyped::UntypedResource;
+use rust_fuzzy_search::fuzzy_compare;
+use std::cell::RefCell;
 use std::{
     any::{Any, TypeId},
-    fmt::{Debug, Formatter},
+    fmt::Debug,
     ops::{Deref, DerefMut},
     sync::mpsc::Sender,
 };
@@ -74,6 +80,8 @@ impl MessageData for StyledPropertySelectorMessage {}
 #[derive(Debug, Clone, PartialEq)]
 pub enum StyledPropertyEditorMessage {
     BindProperty(ImmutableString),
+    PropertyName(ImmutableString),
+    Style(Option<StyleResource>),
 }
 impl MessageData for StyledPropertyEditorMessage {}
 
@@ -86,6 +94,7 @@ pub struct StyledPropertySelector {
     property_list: Vec<ImmutableString>,
     ok: Handle<Button>,
     cancel: Handle<Button>,
+    search_bar: Handle<SearchBar>,
     style_property_name: ImmutableString,
 }
 
@@ -154,6 +163,18 @@ impl Control for StyledPropertySelector {
             ui.send(self.handle, WindowMessage::Close);
         } else if let Some(ButtonMessage::Click) = message.data_from(self.cancel) {
             ui.send(self.handle, WindowMessage::Close);
+        } else if let Some(SearchBarMessage::Text(filter_text)) = message.data_from(self.search_bar)
+        {
+            let filter_text = filter_text.to_lowercase();
+            let list_view_ref = &*ui[self.properties].items;
+            for (item, value) in list_view_ref.iter().zip(&self.property_list) {
+                let value = value.to_lowercase();
+                let visibility = value.contains(&filter_text)
+                    || fuzzy_compare(&filter_text, value.as_str()) >= 0.5;
+                ui.send(*item, WidgetMessage::Visibility(visibility));
+            }
+        } else if let Some(WindowMessage::Open { .. }) = message.data_for(self.handle) {
+            ui.send(self.search_bar, WidgetMessage::Focus);
         }
     }
 
@@ -179,6 +200,63 @@ pub struct StyledPropertySelectorBuilder {
     window_builder: WindowBuilder,
 }
 
+pub fn make_dropdown_list_option(
+    ctx: &mut BuildContext,
+    container: &StylePropertyContainer,
+) -> Handle<UiNode> {
+    let (image, color) = match container.value {
+        StyleProperty::Number(_) => (resources::NUMBER.resource(), Color::opaque(0, 162, 232)),
+        StyleProperty::Thickness(_) => {
+            (resources::THICKNESS.resource(), Color::opaque(34, 177, 76))
+        }
+        StyleProperty::Color(_) => (resources::COLOR.resource(), Color::opaque(163, 73, 164)),
+        StyleProperty::Brush(_) => (resources::BRUSH.resource(), Color::opaque(255, 127, 39)),
+        StyleProperty::Texture(_) => (resources::TEXTURE.resource(), Color::opaque(150, 150, 150)),
+    };
+
+    let content = GridBuilder::new(
+        WidgetBuilder::new()
+            .with_margin(Thickness::left(5.0))
+            .with_child(
+                ImageBuilder::new(
+                    WidgetBuilder::new()
+                        .with_background(Brush::Solid(color).into())
+                        .with_width(18.0)
+                        .with_height(18.0),
+                )
+                .with_texture(image)
+                .build(ctx),
+            )
+            .with_child(
+                TextBuilder::new(
+                    WidgetBuilder::new()
+                        .on_column(1)
+                        .with_margin(crate::utils::text_margin())
+                        .with_vertical_alignment(VerticalAlignment::Center),
+                )
+                .with_vertical_text_alignment(VerticalAlignment::Center)
+                .with_horizontal_text_alignment(HorizontalAlignment::Left)
+                .with_text(container.name.as_str())
+                .build(ctx),
+            ),
+    )
+    .add_row(Row::auto())
+    .add_column(Column::auto())
+    .add_column(Column::stretch())
+    .build(ctx);
+
+    adjust_decorator(
+        DecoratorBuilder::new(
+            BorderBuilder::new(WidgetBuilder::new().with_child(content))
+                .with_corner_radius(4.0f32.into())
+                .with_pad_by_corner_radius(false),
+        ),
+        ctx,
+    )
+    .build(ctx)
+    .to_base()
+}
+
 impl StyledPropertySelectorBuilder {
     pub fn new(window_builder: WindowBuilder) -> Self {
         Self { window_builder }
@@ -187,24 +265,19 @@ impl StyledPropertySelectorBuilder {
     pub fn build(
         self,
         target_style: &StyleResource,
-        target_type: TypeId,
         style_property_name: ImmutableString,
         ctx: &mut BuildContext,
     ) -> Handle<StyledPropertySelector> {
         let style_data = target_style.data_ref();
-        let (items, property_list): (Vec<_>, Vec<_>) = style_data
-            .all_properties()
-            .inner()
+        let mut sorted_properties = style_data.all_properties().inner().clone();
+        sorted_properties.sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()));
+        let (items, property_list): (Vec<_>, Vec<_>) = sorted_properties
             .iter()
-            .filter_map(|container| {
-                if container.value.value_type_id() == target_type {
-                    Some((
-                        make_dropdown_list_option(ctx, &container.name),
-                        container.name.clone(),
-                    ))
-                } else {
-                    None
-                }
+            .map(|container| {
+                (
+                    make_dropdown_list_option(ctx, container),
+                    container.name.clone(),
+                )
             })
             .unzip();
         let selection = property_list
@@ -213,7 +286,7 @@ impl StyledPropertySelectorBuilder {
         let selected_item = selection.and_then(|i| items.get(i).cloned());
         let properties = ListViewBuilder::new(
             WidgetBuilder::new()
-                .on_row(0)
+                .on_row(1)
                 .on_column(0)
                 .with_margin(Thickness::uniform(1.0)),
         )
@@ -226,7 +299,8 @@ impl StyledPropertySelectorBuilder {
         let buttons = StackPanelBuilder::new(
             WidgetBuilder::new()
                 .on_column(0)
-                .on_row(1)
+                .on_row(2)
+                .with_height(28.0)
                 .with_horizontal_alignment(HorizontalAlignment::Right)
                 .with_child({
                     ok = ButtonBuilder::new(
@@ -252,11 +326,20 @@ impl StyledPropertySelectorBuilder {
         .with_orientation(Orientation::Horizontal)
         .build(ctx);
 
+        let search_bar = SearchBarBuilder::new(
+            WidgetBuilder::new()
+                .with_height(24.0)
+                .with_margin(Thickness::uniform(1.0)),
+        )
+        .build(ctx);
+
         let content = GridBuilder::new(
             WidgetBuilder::new()
+                .with_child(search_bar)
                 .with_child(properties)
                 .with_child(buttons),
         )
+        .add_row(Row::auto())
         .add_row(Row::stretch())
         .add_row(Row::auto())
         .add_column(Column::stretch())
@@ -268,6 +351,7 @@ impl StyledPropertySelectorBuilder {
             property_list,
             ok,
             cancel,
+            search_bar,
             style_property_name,
         };
 
@@ -283,17 +367,16 @@ impl StyledPropertySelectorBuilder {
 
     pub fn build_and_open_window(
         target_style: &StyleResource,
-        target_type: TypeId,
         style_property_name: ImmutableString,
         ctx: &mut BuildContext,
     ) -> Handle<StyledPropertySelector> {
         let window = StyledPropertySelectorBuilder::new(
-            WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(200.0))
+            WindowBuilder::new(WidgetBuilder::new().with_width(300.0).with_height(600.0))
                 .with_title(WindowTitle::text("Select A Style Property"))
                 .with_remove_on_close(true)
                 .open(false),
         )
-        .build(target_style, target_type, style_property_name, ctx);
+        .build(target_style, style_property_name, ctx);
 
         ctx.inner().send(
             window,
@@ -311,45 +394,44 @@ impl StyledPropertySelectorBuilder {
 #[derive(Debug, Clone, Visit, PartialEq, Reflect)]
 #[reflect(type_uuid = "1b8fb74a-3911-4b44-bb71-1a0382ebb9a7")]
 #[reflect(derived_type = "UiNode")]
-pub struct StyledPropertyEditor {
+pub struct StyledPropertyNameEditor {
     widget: Widget,
     bind: Handle<Button>,
-    inner_editor: Handle<UiNode>,
+    name_text: Handle<Text>,
     selector: Handle<StyledPropertySelector>,
-    target_style: Option<StyleResource>,
-    style_property_name: ImmutableString,
     #[visit(skip)]
     #[reflect(hidden)]
-    target_type_id: TypeId,
+    target_style: Option<StyleResource>,
+    style_property_name: ImmutableString,
 }
 
-define_widget_deref!(StyledPropertyEditor);
+define_widget_deref!(StyledPropertyNameEditor);
 
-impl Control for StyledPropertyEditor {
+impl Control for StyledPropertyNameEditor {
     fn handle_routed_message(&mut self, ui: &mut UserInterface, message: &mut UiMessage) {
         self.widget.handle_routed_message(ui, message);
 
-        if let Some(target_style) = self.target_style.as_ref()
-            && let Some(ButtonMessage::Click) = message.data()
+        if let Some(ButtonMessage::Click) = message.data()
             && message.destination() == self.bind
         {
-            self.selector = StyledPropertySelectorBuilder::build_and_open_window(
-                target_style,
-                self.target_type_id,
-                self.style_property_name.clone(),
-                &mut ui.build_ctx(),
-            );
+            if let Some(style) = self.target_style.as_ref() {
+                self.selector = StyledPropertySelectorBuilder::build_and_open_window(
+                    style,
+                    self.style_property_name.clone(),
+                    &mut ui.build_ctx(),
+                );
+            } else {
+                err!("Environment does not have style specified!");
+            }
         }
 
-        // Re-cast messages from inner editor as message from this editor.
-        // If anything is listening to messages from this editor, let them hear the messages from the inner
-        // editor as if they were coming from this editor, but *do not* re-cast messages to the inner editor
-        // to this editor. Particularly, when the inner editor is made invisible, that does not mean that
-        // this editor should be invisible.
-        if message.is_from(self.inner_editor) {
-            let mut clone = message.clone();
-            clone.destination = self.handle;
-            ui.send_message(clone);
+        if let Some(StyledPropertyEditorMessage::PropertyName(name)) = message.data_for(self.handle)
+        {
+            ui.send(self.name_text, TextMessage::Text(name.to_string()));
+        } else if let Some(StyledPropertyEditorMessage::Style(style)) =
+            message.data_for(self.handle)
+        {
+            self.target_style = style.clone();
         }
     }
 
@@ -365,35 +447,17 @@ impl Control for StyledPropertyEditor {
     }
 }
 
-struct StyledPropertyEditorBuilder {
+struct StyledPropertyNameEditorBuilder {
     widget_builder: WidgetBuilder,
-    inner_editor: Handle<UiNode>,
-    container: Handle<UiNode>,
     style_property_name: ImmutableString,
-    target_style: Option<StyleResource>,
-    target_type_id: TypeId,
 }
 
-impl StyledPropertyEditorBuilder {
+impl StyledPropertyNameEditorBuilder {
     pub fn new(widget_builder: WidgetBuilder) -> Self {
         Self {
             widget_builder,
-            inner_editor: Handle::NONE,
-            container: Handle::NONE,
             style_property_name: Default::default(),
-            target_style: None,
-            target_type_id: ().type_id(),
         }
-    }
-
-    pub fn with_inner_editor(mut self, inner_editor: Handle<UiNode>) -> Self {
-        self.inner_editor = inner_editor;
-        self
-    }
-
-    pub fn with_container(mut self, container: Handle<UiNode>) -> Self {
-        self.container = container;
-        self
     }
 
     pub fn with_style_property_name(mut self, style_property_name: ImmutableString) -> Self {
@@ -401,263 +465,108 @@ impl StyledPropertyEditorBuilder {
         self
     }
 
-    pub fn with_style_resource(mut self, target_style: Option<StyleResource>) -> Self {
-        self.target_style = target_style;
-        self
-    }
+    pub fn build(
+        self,
+        target_style: Option<StyleResource>,
+        ctx: &mut BuildContext,
+    ) -> Handle<StyledPropertyNameEditor> {
+        let bind = ImageButtonBuilder::default()
+            .on_column(1)
+            .with_tooltip("Bind")
+            .with_margin(Thickness::uniform(1.0))
+            .with_image_color(Color::opaque(0, 200, 0))
+            .with_vertical_alignment(VerticalAlignment::Top)
+            .with_width(20.0)
+            .with_height(20.0)
+            .with_margin(Thickness::uniform(1.0))
+            .with_vertical_alignment(VerticalAlignment::Top)
+            .with_image_size(14.0)
+            .with_image(BIND_ICON.resource_opt().into())
+            .build_button(ctx);
 
-    pub fn with_target_type_id(mut self, type_id: TypeId) -> Self {
-        self.target_type_id = type_id;
-        self
-    }
-
-    pub fn build(self, ctx: &mut BuildContext) -> Handle<StyledPropertyEditor> {
-        let is_bound = !self.style_property_name.is_empty();
-        let brush = if is_bound {
-            ctx.style.property(Style::BRUSH_BRIGHT_BLUE)
-        } else {
-            ctx.style.property(Style::BRUSH_BRIGHTEST)
-        };
-
-        let tooltip = if is_bound {
-            &format!("Bound To `{}` Property", self.style_property_name)
-        } else {
-            "Bind To Style Property"
-        };
-
-        let bind;
-        let grid = GridBuilder::new(WidgetBuilder::new().with_child(self.container).with_child({
-            bind = ButtonBuilder::new(
-                WidgetBuilder::new()
-                    .on_column(1)
-                    .with_tooltip(make_simple_tooltip(ctx, tooltip))
-                    .with_margin(Thickness::uniform(1.0))
-                    .with_vertical_alignment(VerticalAlignment::Top)
-                    .with_width(18.0)
-                    .with_height(18.0),
-            )
-            .with_content(
-                ImageBuilder::new(
-                    WidgetBuilder::new()
-                        .with_background(brush)
-                        .with_margin(Thickness::uniform(2.0))
-                        .with_width(16.0)
-                        .with_height(16.0),
-                )
-                .with_opt_texture(BIND_ICON.clone())
-                .build(ctx),
-            )
+        let name_text = TextBuilder::new(WidgetBuilder::new())
+            .with_vertical_text_alignment(VerticalAlignment::Center)
+            .with_text(self.style_property_name.clone())
             .build(ctx);
-            bind
-        }))
-        .add_row(Row::auto())
-        .add_column(Column::stretch())
-        .add_column(Column::auto())
-        .build(ctx);
 
-        ctx.add(StyledPropertyEditor {
+        let grid = GridBuilder::new(WidgetBuilder::new().with_child(name_text).with_child(bind))
+            .add_row(Row::auto())
+            .add_column(Column::stretch())
+            .add_column(Column::auto())
+            .build(ctx);
+
+        ctx.add(StyledPropertyNameEditor {
             widget: self
                 .widget_builder
                 .with_preview_messages(true)
                 .with_child(grid)
                 .build(ctx),
             bind,
-            inner_editor: self.inner_editor,
+            name_text,
             selector: Default::default(),
-            target_style: self.target_style,
+            target_style,
             style_property_name: self.style_property_name,
-            target_type_id: self.target_type_id,
         })
     }
 }
 
-pub struct StyledPropertyEditorDefinition<T>
-where
-    T: Reflect + Clone,
-{
-    #[allow(dead_code)]
-    phantom: PhantomDataSendSync<T>,
+#[derive(Debug)]
+pub struct StyledPropertyNameEditorDefinition;
+
+fn fetch_style(root_object: &dyn Reflect) -> Option<StyleResource> {
+    let mut style = None;
+    root_object.enumerate_fields_recursively(
+        &mut |_, _, value| {
+            if let Some(widget) = value.downcast_ref::<Widget>() {
+                style = widget.style.deref().clone();
+            }
+        },
+        &[
+            TypeId::of::<UntypedResource>(),
+            TypeId::of::<RefCell<FormattedText>>(),
+        ],
+    );
+    style
 }
 
-impl<T> StyledPropertyEditorDefinition<T>
-where
-    T: Reflect + Clone,
-{
-    pub fn new() -> Self {
-        Self {
-            phantom: Default::default(),
-        }
-    }
-}
-
-impl<T> Debug for StyledPropertyEditorDefinition<T>
-where
-    T: Reflect + Clone,
-{
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "StyledPropertyEditorDefinition")
-    }
-}
-
-impl<T> PropertyEditorDefinition for StyledPropertyEditorDefinition<T>
-where
-    T: Reflect + Clone + PartialEq,
-{
+impl PropertyEditorDefinition for StyledPropertyNameEditorDefinition {
     fn value_type_id(&self) -> TypeId {
-        TypeId::of::<StyledProperty<T>>()
+        TypeId::of::<StyledPropertyName>()
     }
 
     fn create_instance(
         &self,
         ctx: PropertyEditorBuildContext,
     ) -> Result<PropertyEditorInstance, InspectorError> {
-        let value = ctx.property_info.cast_value::<StyledProperty<T>>()?;
-        if let Some(definition) = ctx.definition_container.get::<T>() {
-            let property_info = ctx.property_info;
+        let value = ctx.property_info.cast_value::<StyledPropertyName>()?;
+        let style = fetch_style(ctx.root_object);
+        let editor = StyledPropertyNameEditorBuilder::new(WidgetBuilder::new())
+            .with_style_property_name(value.0.clone())
+            .build(style, ctx.build_context);
 
-            let proxy_property_info = FieldRef {
-                metadata: &FieldMetadata {
-                    name: property_info.name,
-                    display_name: property_info.display_name,
-                    read_only: property_info.read_only,
-                    immutable_collection: property_info.immutable_collection,
-                    min_value: property_info.min_value,
-                    max_value: property_info.max_value,
-                    step: property_info.step,
-                    precision: property_info.precision,
-                    tag: property_info.tag,
-                    doc: property_info.doc,
-                },
-                value: &**value,
-            };
-
-            let instance =
-                definition
-                    .property_editor
-                    .create_instance(PropertyEditorBuildContext {
-                        build_context: ctx.build_context,
-                        property_info: &proxy_property_info,
-                        environment: ctx.environment.clone(),
-                        definition_container: ctx.definition_container.clone(),
-                        layer_index: ctx.layer_index,
-                        generate_property_string_values: ctx.generate_property_string_values,
-                        filter: ctx.filter,
-                        name_column_width: ctx.name_column_width,
-                        hide_name_column: ctx.hide_name_column,
-                        base_path: format!("{}.{}", ctx.base_path, StyledProperty::<T>::PROPERTY),
-                        has_parent_object: ctx.has_parent_object,
-                    })?;
-
-            let wrapper = StyledPropertyEditorBuilder::new(WidgetBuilder::new())
-                .with_container(match instance {
-                    PropertyEditorInstance::Simple { editor } => editor,
-                    PropertyEditorInstance::Custom { container, .. } => container,
-                })
-                .with_inner_editor(match instance {
-                    PropertyEditorInstance::Simple { editor } => editor,
-                    PropertyEditorInstance::Custom { editor, .. } => editor,
-                })
-                .with_target_type_id(TypeId::of::<T>())
-                .with_style_resource(ctx.environment.as_ref().and_then(|env| {
-                    (&**env as &dyn Reflect)
-                        .first_field_ref::<Option<StyleResource>>()
-                        .cloned()
-                        .flatten()
-                }))
-                .with_style_property_name(value.name.clone())
-                .build(ctx.build_context)
-                .to_base();
-
-            Ok(match instance {
-                PropertyEditorInstance::Simple { .. } => {
-                    PropertyEditorInstance::Simple { editor: wrapper }
-                }
-                PropertyEditorInstance::Custom { .. } => PropertyEditorInstance::Custom {
-                    container: wrapper,
-                    editor: wrapper,
-                },
-            })
-        } else {
-            Err(InspectorError::Custom("No editor!".to_string()))
-        }
+        Ok(PropertyEditorInstance::simple(editor))
     }
 
     fn create_message(
         &self,
         ctx: PropertyEditorMessageContext,
     ) -> Result<Option<UiMessage>, InspectorError> {
-        if let Some(definition) = ctx.definition_container.get::<T>() {
-            let instance = ctx
-                .ui
-                .node(ctx.instance)
-                .cast::<StyledPropertyEditor>()
-                .unwrap();
-
-            let property_info = ctx.property_info;
-
-            let value = property_info.cast_value::<StyledProperty<T>>()?;
-
-            let proxy_property_info = FieldRef {
-                metadata: &FieldMetadata {
-                    name: property_info.name,
-                    display_name: property_info.display_name,
-                    read_only: property_info.read_only,
-                    immutable_collection: property_info.immutable_collection,
-                    min_value: property_info.min_value,
-                    max_value: property_info.max_value,
-                    step: property_info.step,
-                    precision: property_info.precision,
-                    tag: property_info.tag,
-                    doc: property_info.doc,
-                },
-                value: &**value,
-            };
-
-            return definition
-                .property_editor
-                .create_message(PropertyEditorMessageContext {
-                    property_info: &proxy_property_info,
-                    environment: ctx.environment.clone(),
-                    definition_container: ctx.definition_container.clone(),
-                    instance: instance.inner_editor,
-                    layer_index: ctx.layer_index,
-                    ui: ctx.ui,
-                    generate_property_string_values: ctx.generate_property_string_values,
-                    filter: ctx.filter,
-                    name_column_width: ctx.name_column_width,
-                    hide_name_column: ctx.hide_name_column,
-                    base_path: ctx.base_path.clone(),
-                    has_parent_object: ctx.has_parent_object,
-                });
-        }
-
-        Err(InspectorError::Custom("No editor!".to_string()))
+        let value = ctx.property_info.cast_value::<StyledPropertyName>()?;
+        let style = fetch_style(ctx.root_object);
+        ctx.ui
+            .send(ctx.instance, StyledPropertyEditorMessage::Style(style));
+        Ok(Some(UiMessage::for_widget(
+            ctx.instance,
+            StyledPropertyEditorMessage::PropertyName(value.0.clone()),
+        )))
     }
 
     fn translate_message(&self, ctx: PropertyEditorTranslationContext) -> Option<PropertyChanged> {
         if let Some(StyledPropertyEditorMessage::BindProperty(name)) = ctx.message.data() {
             return Some(PropertyChanged {
-                name: format!("{}.{}", ctx.name, StyledProperty::<T>::NAME),
-                action: FieldAction::object(name.clone()),
+                name: ctx.name.to_string(),
+                action: FieldAction::object(StyledPropertyName(name.clone())),
             });
-        }
-
-        // Try to translate other messages using inner property editor.
-        if let Some(definition) = ctx.definition_container.get::<T>() {
-            let mut property_change =
-                definition
-                    .property_editor
-                    .translate_message(PropertyEditorTranslationContext {
-                        environment: ctx.environment.clone(),
-                        name: ctx.name,
-                        message: ctx.message,
-                        definition_container: ctx.definition_container.clone(),
-                    })?;
-
-            property_change.name += ".";
-            property_change.name += StyledProperty::<T>::PROPERTY;
-
-            return Some(property_change);
         }
 
         None
