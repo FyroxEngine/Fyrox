@@ -3102,13 +3102,12 @@ impl UserInterface {
                 }
             }
             OsEvent::TextInput(text) => {
-                if !text.is_empty() {
-                    if let Ok(keyboard_focus_node) = self.try_get_node(self.keyboard_focus_node) {
-                        if keyboard_focus_node.is_globally_visible() {
-                            self.post(self.keyboard_focus_node, WidgetMessage::Text(text.clone()));
-                            event_processed = true;
-                        }
-                    }
+                if !text.is_empty()
+                    && let Ok(keyboard_focus_node) = self.try_get_node(self.keyboard_focus_node)
+                    && keyboard_focus_node.is_globally_visible()
+                {
+                    self.post(self.keyboard_focus_node, WidgetMessage::Text(text.clone()));
+                    event_processed = true;
                 }
             }
             &OsEvent::KeyboardModifiers(modifiers) => {

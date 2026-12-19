@@ -46,12 +46,7 @@ use fyrox::{
     },
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoop},
-    gui::{
-        UserInterface,
-        constructor::new_widget_constructor_container,
-        font::{Font, FontResource, FontStyles},
-        widget::WidgetMessage,
-    },
+    gui::{UserInterface, constructor::new_widget_constructor_container, widget::WidgetMessage},
     utils::{translate_cursor_icon, translate_event},
     window::WindowAttributes,
 };

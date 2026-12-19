@@ -3386,6 +3386,10 @@ mod test {
     #[cfg(not(target_os = "macos"))] // This fails on macOS for some reason.
     fn test_async_script_tasks() {
         use crate::engine::{Engine, EngineInitParams};
+        use std::{
+            thread,
+            time::{Duration, Instant},
+        };
 
         let task_pool = Arc::new(TaskPool::default());
         let mut engine = Engine::new(EngineInitParams {
@@ -3421,11 +3425,11 @@ mod test {
 
         engine.register_scripted_scene(scene_handle);
 
-        // Spin for some time.
-        let mut time = 0.0;
+        // The task runs on a worker thread, independently of simulated time.
+        let deadline = Instant::now() + Duration::from_secs(10);
         let dt = 1.0 / 60.0;
         let mut lag = 0.0;
-        while time <= 10.0 {
+        while Instant::now() < deadline {
             engine.update(
                 dt,
                 ApplicationLoopController::Headless {
@@ -3434,7 +3438,13 @@ mod test {
                 &mut lag,
                 Default::default(),
             );
-            time += dt;
+            if engine.scenes[scene_handle].graph[handle]
+                .try_get_script::<ScriptSpawningAsyncTasks>()
+                .is_some_and(|script| script.num.is_some())
+            {
+                break;
+            }
+            thread::sleep(Duration::from_millis(1));
         }
 
         // Ensure that the tasks are finished and correctly handled.
