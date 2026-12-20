@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::scene::controller::SceneController;
 use crate::{
     Editor,
     fyrox::{
@@ -348,10 +349,86 @@ impl LightPanel {
         );
     }
 
+    fn on_button_clicked(
+        &mut self,
+        message: &UiMessage,
+        controller: &mut dyn SceneController,
+        engine: &mut Engine,
+    ) {
+        let game_scene = some_or_return!(controller.downcast_mut::<GameScene>());
+
+        if message.destination() == self.generate {
+            let scene = &mut engine.scenes[game_scene.scene];
+
+            let progress_indicator = ProgressIndicator::new();
+            let cancellation_token = CancellationToken::new();
+
+            let progress_window = ProgressWindow::new(
+                &mut engine.user_interfaces.first_mut().build_ctx(),
+                progress_indicator.clone(),
+                cancellation_token.clone(),
+            );
+            progress_window.open(engine.user_interfaces.first());
+            self.progress_window = Some(progress_window);
+
+            if let Ok(input_data) = LightmapInputData::from_scene(
+                &self.settings.texture_name,
+                self.settings.second_tex_coord_location,
+                scene,
+                |handle, _| handle != game_scene.editor_objects_root,
+                cancellation_token.clone(),
+                progress_indicator.clone(),
+            ) {
+                let sender = self.sender.clone();
+                let texels_per_unit = self.settings.texels_per_unit;
+                let spacing = self.settings.spacing;
+                let path = self.settings.path.clone();
+                let resource_manager = engine.resource_manager.clone();
+
+                if let Err(e) = std::thread::Builder::new()
+                    .name("LightmapGenerationThread".to_string())
+                    .spawn(move || {
+                        match Lightmap::new(
+                            input_data,
+                            texels_per_unit,
+                            spacing,
+                            cancellation_token,
+                            progress_indicator,
+                        ) {
+                            Ok(lightmap) => {
+                                if lightmap.save_textures(path, resource_manager).is_err() {
+                                    sender
+                                        .send(Err(LightmapGenerationError::Cancelled))
+                                        .unwrap();
+                                } else {
+                                    sender.send(Ok(lightmap)).unwrap();
+                                }
+                            }
+                            Err(err) => {
+                                sender.send(Err(err)).unwrap();
+                            }
+                        }
+                    })
+                {
+                    err!("Failed to create a new lightmap generation thread. Reason: {e}")
+                }
+            }
+        } else if message.destination() == self.clear_lightmap {
+            let scene = &mut engine.scenes[game_scene.scene];
+            Log::verify(scene.graph.set_lightmap(None));
+        }
+
+        if let Some(progress_window) = self.progress_window.as_ref()
+            && message.destination() == progress_window.cancel
+        {
+            progress_window.cancellation_token.cancel();
+        }
+    }
+
     pub fn handle_ui_message(
         mut self,
         message: &UiMessage,
-        game_scene: &GameScene,
+        controller: &mut dyn SceneController,
         engine: &mut Engine,
         clipboard: &mut ClipboardContainer,
     ) -> Option<Self> {
@@ -364,72 +441,7 @@ impl LightPanel {
         );
 
         if let Some(ButtonMessage::Click) = message.data::<ButtonMessage>() {
-            if message.destination() == self.generate {
-                let scene = &mut engine.scenes[game_scene.scene];
-
-                let progress_indicator = ProgressIndicator::new();
-                let cancellation_token = CancellationToken::new();
-
-                let progress_window = ProgressWindow::new(
-                    &mut engine.user_interfaces.first_mut().build_ctx(),
-                    progress_indicator.clone(),
-                    cancellation_token.clone(),
-                );
-                progress_window.open(engine.user_interfaces.first());
-                self.progress_window = Some(progress_window);
-
-                if let Ok(input_data) = LightmapInputData::from_scene(
-                    &self.settings.texture_name,
-                    self.settings.second_tex_coord_location,
-                    scene,
-                    |handle, _| handle != game_scene.editor_objects_root,
-                    cancellation_token.clone(),
-                    progress_indicator.clone(),
-                ) {
-                    let sender = self.sender.clone();
-                    let texels_per_unit = self.settings.texels_per_unit;
-                    let spacing = self.settings.spacing;
-                    let path = self.settings.path.clone();
-                    let resource_manager = engine.resource_manager.clone();
-
-                    if let Err(e) = std::thread::Builder::new()
-                        .name("LightmapGenerationThread".to_string())
-                        .spawn(move || {
-                            match Lightmap::new(
-                                input_data,
-                                texels_per_unit,
-                                spacing,
-                                cancellation_token,
-                                progress_indicator,
-                            ) {
-                                Ok(lightmap) => {
-                                    if lightmap.save_textures(path, resource_manager).is_err() {
-                                        sender
-                                            .send(Err(LightmapGenerationError::Cancelled))
-                                            .unwrap();
-                                    } else {
-                                        sender.send(Ok(lightmap)).unwrap();
-                                    }
-                                }
-                                Err(err) => {
-                                    sender.send(Err(err)).unwrap();
-                                }
-                            }
-                        })
-                    {
-                        err!("Failed to create a new lightmap generation thread. Reason: {e}")
-                    }
-                }
-            } else if message.destination() == self.clear_lightmap {
-                let scene = &mut engine.scenes[game_scene.scene];
-                Log::verify(scene.graph.set_lightmap(None));
-            }
-
-            if let Some(progress_window) = self.progress_window.as_ref()
-                && message.destination() == progress_window.cancel
-            {
-                progress_window.cancellation_token.cancel();
-            }
+            self.on_button_clicked(message, controller, engine);
         } else if let Some(InspectorMessage::PropertyChanged(args)) =
             message.data_from(self.inspector)
         {
@@ -545,19 +557,14 @@ impl EditorPlugin for LightPlugin {
             self.on_open_light_panel_clicked(editor);
         }
 
-        if let Some(game_scene) = editor
-            .scenes
-            .current_scene_entry_mut()
-            .controller
-            .downcast_mut::<GameScene>()
-        {
-            let window = some_or_return!(self.window.take());
-            self.window = window.handle_ui_message(
-                message,
-                game_scene,
-                &mut editor.engine,
-                &mut editor.clipboard,
-            );
-        }
+        let controller = editor.scenes.current_scene_entry_mut().controller.as_mut();
+
+        let window = some_or_return!(self.window.take());
+        self.window = window.handle_ui_message(
+            message,
+            controller,
+            &mut editor.engine,
+            &mut editor.clipboard,
+        );
     }
 }
