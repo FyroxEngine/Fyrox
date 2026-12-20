@@ -62,8 +62,8 @@ impl HighlightRenderPass {
         mut width: usize,
         mut height: usize,
     ) -> GpuFrameBuffer {
-        width = width.max(1);
-        height = height.max(1);
+        width = width.clamp(1, 8192);
+        height = height.clamp(1, 8192);
 
         let depth_stencil = server
             .create_2d_render_target("HighlightDepthStencil", PixelKind::D24S8, width, height)

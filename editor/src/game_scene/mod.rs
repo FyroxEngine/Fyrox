@@ -875,8 +875,8 @@ impl SceneController for GameScene {
             let frame_size = screen_bounds.size;
             if width != frame_size.x as u32 || height != frame_size.y as u32 {
                 scene.rendering_options.render_target = Some(TextureResource::new_render_target(
-                    frame_size.x as u32,
-                    frame_size.y as u32,
+                    (frame_size.x as u32).clamp(1, 8192),
+                    (frame_size.y as u32).clamp(1, 8192),
                 ));
                 new_render_target.clone_from(&scene.rendering_options.render_target);
 
