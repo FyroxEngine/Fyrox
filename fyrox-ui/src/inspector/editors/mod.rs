@@ -25,6 +25,7 @@ use crate::inspector::InspectorEnvironmentContainer;
 use crate::message::MouseButton;
 use crate::style::{StyleProperty, StylePropertyContainer};
 use crate::tab_control::Tab;
+use crate::vector_image::Coordinates;
 use crate::{
     BuildContext, HorizontalAlignment, Orientation, RcUiNodeHandle, RcUiNodeHandleInner, Thickness,
     UiNode, UserInterface, VerticalAlignment,
@@ -642,6 +643,7 @@ impl PropertyEditorDefinitionContainer {
         container.register_inheritable_enum::<HorizontalAlignment, _>();
         container.register_inheritable_enum::<WrapMode, _>();
         container.register_inheritable_enum::<Primitive, _>();
+        container.register_inheritable_enum::<Coordinates, _>();
         container.register_inheritable_enum::<SizeMode, _>();
         container.insert(EnumPropertyEditorDefinition::<CursorIcon>::new());
         container.insert(EnumPropertyEditorDefinition::<CursorIcon>::new_optional());

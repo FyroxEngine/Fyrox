@@ -39,9 +39,21 @@ use fyrox_core::variable::InheritableVariable;
 use fyrox_graph::constructor::{ConstructorProvider, GraphNodeConstructor};
 use strum_macros::{AsRefStr, EnumString, VariantNames};
 
+/// Coordinate system for vector primitives.
+#[derive(Clone, Debug, PartialEq, Default, Visit, Reflect, AsRefStr, EnumString, VariantNames)]
+#[reflect(type_uuid = "62c38a81-fdc9-42b1-8622-28efabf6852a")]
+pub enum Coordinates {
+    /// Absolute coordinates in screen units.
+    #[default]
+    Absolute,
+    /// Relative coordinates in fractions of the size of the parent widget.
+    Relative,
+}
+
 /// Primitive is the simplest shape, that consists of one or multiple lines of the same thickness.
 #[derive(Clone, Debug, PartialEq, Visit, Reflect, AsRefStr, EnumString, VariantNames)]
 #[reflect(type_uuid = "766be1b3-6d1c-4466-bcf3-7093017c9e31")]
+#[visit(optional)]
 pub enum Primitive {
     /// Solid triangle primitive.
     Triangle {
@@ -207,6 +219,29 @@ pub struct VectorImage {
     pub widget: Widget,
     /// The current set of primitives that will be drawn.
     pub primitives: InheritableVariable<Vec<Primitive>>,
+    /// Coordinate system for the primitives.
+    coordinates: InheritableVariable<Coordinates>,
+}
+
+impl VectorImage {
+    fn map_point(&self, coords: Vector2<f32>) -> Vector2<f32> {
+        match *self.coordinates {
+            Coordinates::Absolute => coords,
+            Coordinates::Relative => {
+                let bounds = self.bounding_rect();
+                // Local bounding box has its left-top corner always at zero, so we don't
+                // need to do +bounds.position.x/y here.
+                Vector2::new(bounds.size.x * coords.x, bounds.size.y * coords.y)
+            }
+        }
+    }
+
+    fn map_rect(&self, rect: &Rect<f32>) -> Rect<f32> {
+        Rect::from_points(
+            self.map_point(rect.left_top_corner()),
+            self.map_point(rect.right_bottom_corner()),
+        )
+    }
 }
 
 impl ConstructorProvider<UiNode, UserInterface> for VectorImage {
@@ -225,33 +260,36 @@ impl ConstructorProvider<UiNode, UserInterface> for VectorImage {
 crate::define_widget_deref!(VectorImage);
 
 impl Control for VectorImage {
-    fn measure_override(&self, _ui: &UserInterface, _available_size: Vector2<f32>) -> Vector2<f32> {
+    fn measure_override(&self, _ui: &UserInterface, available_size: Vector2<f32>) -> Vector2<f32> {
         if self.primitives.is_empty() {
             Default::default()
         } else {
-            let mut max = Vector2::new(-f32::MAX, -f32::MAX);
-            let mut min = Vector2::new(f32::MAX, f32::MAX);
+            match *self.coordinates {
+                Coordinates::Absolute => {
+                    let mut max = Vector2::new(-f32::MAX, -f32::MAX);
+                    let mut min = Vector2::new(f32::MAX, f32::MAX);
 
-            for primitive in self.primitives.iter() {
-                let (pmin, pmax) = primitive.bounds();
-                min = min.per_component_min(&pmin);
-                max = max.per_component_max(&pmax);
+                    for primitive in self.primitives.iter() {
+                        let (pmin, pmax) = primitive.bounds();
+                        min = min.per_component_min(&pmin);
+                        max = max.per_component_max(&pmax);
+                    }
+
+                    max - min
+                }
+                Coordinates::Relative => available_size,
             }
-
-            max - min
         }
     }
 
     fn draw(&self, drawing_context: &mut DrawingContext) {
-        let bounds = self.widget.bounding_rect();
-
         for primitive in self.primitives.iter() {
             match primitive {
                 Primitive::Triangle { points } => {
                     let pts = [
-                        bounds.position + points[0],
-                        bounds.position + points[1],
-                        bounds.position + points[2],
+                        self.map_point(points[0]),
+                        self.map_point(points[1]),
+                        self.map_point(points[2]),
                     ];
 
                     drawing_context.push_triangle_filled(pts);
@@ -262,8 +300,8 @@ impl Control for VectorImage {
                     thickness,
                 } => {
                     drawing_context.push_line(
-                        bounds.position + *begin,
-                        bounds.position + *end,
+                        self.map_point(*begin),
+                        self.map_point(*end),
                         *thickness,
                     );
                 }
@@ -272,7 +310,7 @@ impl Control for VectorImage {
                     radius,
                     segments,
                 } => drawing_context.push_circle_filled(
-                    bounds.position + *center,
+                    self.map_point(*center),
                     *radius,
                     *segments,
                     Color::WHITE,
@@ -283,14 +321,16 @@ impl Control for VectorImage {
                     thickness,
                     segments,
                 } => drawing_context.push_circle(
-                    bounds.position + *center,
+                    self.map_point(*center),
                     *radius,
                     *segments,
                     *thickness,
                 ),
-                Primitive::RectangleFilled { rect } => drawing_context.push_rect_filled(rect, None),
+                Primitive::RectangleFilled { rect } => {
+                    drawing_context.push_rect_filled(&self.map_rect(rect), None)
+                }
                 Primitive::Rectangle { rect, thickness } => {
-                    drawing_context.push_rect(rect, *thickness)
+                    drawing_context.push_rect(&self.map_rect(rect), *thickness)
                 }
             }
         }
@@ -312,6 +352,7 @@ impl Control for VectorImage {
 pub struct VectorImageBuilder {
     widget_builder: WidgetBuilder,
     primitives: Vec<Primitive>,
+    coordinates: Coordinates,
 }
 
 impl VectorImageBuilder {
@@ -320,6 +361,7 @@ impl VectorImageBuilder {
         Self {
             widget_builder,
             primitives: Default::default(),
+            coordinates: Default::default(),
         }
     }
 
@@ -334,6 +376,7 @@ impl VectorImageBuilder {
         VectorImage {
             widget: self.widget_builder.build(ctx),
             primitives: self.primitives.into(),
+            coordinates: self.coordinates.into(),
         }
     }
 
