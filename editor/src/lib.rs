@@ -176,6 +176,7 @@ use crate::{
     world::{WorldViewer, graph::EditorSceneWrapper, menu::SceneNodeContextMenu},
 };
 use fyrox::core::rwlock::RwLockSafeLock;
+use fyrox::gui::style::resource::StyleResourceExt;
 use fyrox_build_tools::{CommandDescriptor, build::BuildWindow};
 use loading_window::SceneLoadingWindow;
 pub use message::Message;
@@ -2500,10 +2501,11 @@ impl Editor {
 
         if self.settings.try_save() {
             let ui = self.engine.user_interfaces.first_mut();
-            if let Some(style) = self.styles.get(&self.settings.general.style)
-                && style != ui.style()
-            {
-                ui.set_style(style.clone());
+            if let Some(style) = self.styles.get(&self.settings.general.style) {
+                style.set(Style::FONT_SIZE, self.settings.general.font_size);
+                if style != ui.style() {
+                    ui.set_style(style.clone());
+                }
             }
         }
     }

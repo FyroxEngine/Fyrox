@@ -74,6 +74,9 @@ pub struct GeneralSettings {
 
     /// A list of scenes that will be loaded at the editor start.
     pub startup_scenes: Vec<PathBuf>,
+
+    #[reflect(min_value = 8.0, max_value = 18.0)]
+    pub font_size: f32,
 }
 
 impl GeneralSettings {
@@ -126,6 +129,7 @@ impl Default for GeneralSettings {
             max_log_entries: 256,
             style: EditorStyle::Dark,
             startup_scenes: Default::default(),
+            font_size: 14.0,
         }
     }
 }
