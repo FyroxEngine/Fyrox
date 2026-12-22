@@ -1507,6 +1507,7 @@ impl UserInterface {
     pub fn invalidate_layout(&mut self) {
         for node in self.nodes.iter_mut() {
             node.invalidate_layout();
+            node.invalidate_visual();
         }
     }
 

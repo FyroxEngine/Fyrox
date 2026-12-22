@@ -2502,8 +2502,11 @@ impl Editor {
         if self.settings.try_save() {
             let ui = self.engine.user_interfaces.first_mut();
             if let Some(style) = self.styles.get(&self.settings.general.style) {
-                style.set(Style::FONT_SIZE, self.settings.general.font_size);
-                if style != ui.style() {
+                if style.get_or_default::<f32>(Style::FONT_SIZE) != self.settings.general.font_size
+                {
+                    style.set(Style::FONT_SIZE, self.settings.general.font_size);
+                    ui.invalidate_layout();
+                } else if style != ui.style() {
                     ui.set_style(style.clone());
                 }
             }
