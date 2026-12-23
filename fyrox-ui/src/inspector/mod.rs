@@ -22,20 +22,25 @@
 //! structure or enumeration recursively. It's primary usage is provide unified and simple way of introspection.
 //! See [`Inspector`] docs for more info and usage examples.
 
-use crate::clipboard::ClipboardContainer;
+use crate::thumb::ThumbMessage;
 use crate::{
-    BuildContext, Control, RcUiNodeHandle, Thickness, UiNode, UserInterface, VerticalAlignment,
+    BuildContext, Control, HorizontalAlignment, RcUiNodeHandle, Thickness, UiNode, UserInterface,
+    VerticalAlignment,
     border::BorderBuilder,
     brush::Brush,
     check_box::{CheckBox, CheckBoxBuilder},
+    clipboard::ClipboardContainer,
     core::{
         algebra::Vector2,
+        color::Color,
         err,
         log::Log,
+        ok_or_return,
         pool::{Handle, ObjectOrVariant},
         reflect::{self, CastError, Reflect, ReflectPathError, prelude::*},
         visitor::prelude::*,
     },
+    decorator::DecoratorBuilder,
     expander::{Expander, ExpanderBuilder, ExpanderMessage},
     formatted_text::WrapMode,
     grid::{Column, GridBuilder, Row},
@@ -44,17 +49,17 @@ use crate::{
         PropertyEditorMessageContext, PropertyEditorTranslationContext,
     },
     menu::{ContextMenuBuilder, MenuItem, MenuItemBuilder, MenuItemContent, MenuItemMessage},
-    message::{DeliveryMode, MessageData, MessageDirection, UiMessage},
+    message::{CursorIcon, DeliveryMode, MessageData, MessageDirection, UiMessage},
     popup::{Popup, PopupBuilder, PopupMessage},
     stack_panel::{StackPanel, StackPanelBuilder},
     style::{Style, StyledProperty, resource::StyleResourceExt},
     text::{Text, TextBuilder},
     text_box::TextBox,
+    thumb::{Thumb, ThumbBuilder},
     utils::{ArrowDirection, make_arrow, make_simple_tooltip},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
 use copypasta::ClipboardProvider;
-use fyrox_core::ok_or_return;
 use fyrox_graph::{
     SceneGraph,
     constructor::{ConstructorProvider, GraphNodeConstructor},
@@ -706,6 +711,7 @@ impl Deref for InspectorEnvironmentContainer {
 )]
 pub struct Inspector {
     pub widget: Widget,
+    pub thumb: Handle<Thumb>,
     #[reflect(hidden)]
     #[visit(skip)]
     pub context: InspectorContext,
@@ -979,6 +985,14 @@ impl Inspector {
 
         None
     }
+
+    fn on_thumb_drag_started(&mut self, position: Vector2<f32>) {
+
+    }
+
+    fn on_thumb_drag_delta(&mut self, offset: Vector2<f32>) {}
+
+    fn on_thumb_drag_completed(&mut self, position: Vector2<f32>) {}
 }
 
 /// Default margins for editor containers.
@@ -1755,6 +1769,10 @@ impl Control for Inspector {
                     self.context = ctx.clone();
 
                     ui.post(self.handle, InspectorMessage::ContextChanged);
+                    ui.send(
+                        self.thumb,
+                        WidgetMessage::Margin(Thickness::left(ctx.name_column_width)),
+                    );
                 }
                 InspectorMessage::PropertyContextMenuStatus {
                     can_clone,
@@ -1777,6 +1795,13 @@ impl Control for Inspector {
                 }
                 _ => (),
             }
+        } else if let Some(ThumbMessage::DragStarted { position }) = message.data_from(self.thumb) {
+            self.on_thumb_drag_started(*position);
+        } else if let Some(ThumbMessage::DragDelta { offset }) = message.data_from(self.thumb) {
+            self.on_thumb_drag_delta(*offset);
+        } else if let Some(ThumbMessage::DragCompleted { position }) = message.data_from(self.thumb)
+        {
+            self.on_thumb_drag_completed(*position);
         }
 
         if let Some(PopupMessage::RelayedMessage(popup_message)) = message.data()
@@ -1882,12 +1907,33 @@ impl InspectorBuilder {
     }
 
     pub fn build(self, ctx: &mut BuildContext) -> Handle<Inspector> {
+        let thumb = ThumbBuilder::new(
+            WidgetBuilder::new().with_child(
+                DecoratorBuilder::new(BorderBuilder::new(
+                    WidgetBuilder::new()
+                        .with_margin(Thickness::left(self.context.name_column_width))
+                        .with_horizontal_alignment(HorizontalAlignment::Left)
+                        .with_width(4.0)
+                        .with_cursor(Some(CursorIcon::Grab))
+                        .with_foreground(Brush::Solid(Color::opaque(0, 150, 0)).into()),
+                ))
+                .with_pressable(false)
+                .with_selected(false)
+                .with_normal_brush(Brush::Solid(Color::opaque(0, 150, 0)).into())
+                .with_hover_brush(Brush::Solid(Color::opaque(0, 255, 0)).into())
+                .build(ctx),
+            ),
+        )
+        .build(ctx);
+
         let canvas = Inspector {
             widget: self
                 .widget_builder
                 .with_preview_messages(true)
                 .with_child(self.context.stack_panel)
+                .with_child(thumb)
                 .build(ctx),
+            thumb,
             context: self.context,
         };
         ctx.add(canvas)
