@@ -53,6 +53,20 @@ pub enum GridMessage {
     DrawBorder(bool),
     /// Sets new border thickness for the grid.
     BorderThickness(f32),
+    /// Changes single row.
+    Row {
+        /// Index of the row.
+        index: usize,
+        /// New row data.
+        row: Row,
+    },
+    /// Changes single column.
+    Column {
+        /// Index of the column.
+        index: usize,
+        /// New column data.
+        column: Column,
+    },
 }
 impl MessageData for GridMessage {}
 
@@ -714,6 +728,18 @@ impl Control for Grid {
                     self.border_thickness
                         .set_value_and_mark_modified(*border_thickness);
                     self.invalidate_visual();
+                }
+                GridMessage::Row { index, row } => {
+                    if let Some(existing_row) = self.rows.borrow_mut().get_mut(*index) {
+                        *existing_row = *row;
+                    }
+                    self.invalidate_layout();
+                }
+                GridMessage::Column { index, column } => {
+                    if let Some(existing_column) = self.columns.borrow_mut().get_mut(*index) {
+                        *existing_column = *column;
+                    }
+                    self.invalidate_layout();
                 }
             }
         }
