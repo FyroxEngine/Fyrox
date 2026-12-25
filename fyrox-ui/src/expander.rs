@@ -35,6 +35,7 @@ use crate::{
     utils::{ArrowDirection, make_arrow},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
+use fyrox_core::ImmutableString;
 use fyrox_core::pool::ObjectOrVariant;
 
 use fyrox_core::variable::InheritableVariable;
@@ -210,6 +211,7 @@ pub struct ExpanderBuilder {
     check_box: Handle<CheckBox>,
     is_expanded: bool,
     expander_column: Option<Column>,
+    expander_name: ImmutableString,
 }
 
 impl ExpanderBuilder {
@@ -222,6 +224,7 @@ impl ExpanderBuilder {
             check_box: Default::default(),
             is_expanded: true,
             expander_column: None,
+            expander_name: Default::default(),
         }
     }
 
@@ -255,6 +258,11 @@ impl ExpanderBuilder {
         self
     }
 
+    pub fn with_expander_name(mut self, name: impl Into<ImmutableString>) -> Self {
+        self.expander_name = name.into();
+        self
+    }
+
     /// Finishes widget building and adds it to the user interface, returning a handle to the new instance.
     pub fn build(self, ctx: &mut BuildContext<'_>) -> Handle<Expander> {
         let expander = if self.check_box.is_some() {
@@ -278,7 +286,8 @@ impl ExpanderBuilder {
         let grid = GridBuilder::new(
             WidgetBuilder::new()
                 .with_child(expander)
-                .with_child(self.header),
+                .with_child(self.header)
+                .with_name(self.expander_name),
         )
         .add_row(Row::auto())
         .add_column(self.expander_column.unwrap_or_else(Column::auto))

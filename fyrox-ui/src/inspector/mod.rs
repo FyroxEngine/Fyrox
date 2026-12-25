@@ -33,7 +33,6 @@ use crate::{
     clipboard::ClipboardContainer,
     core::{
         algebra::Vector2,
-        color::Color,
         err,
         log::Log,
         ok_or_return,
@@ -76,6 +75,7 @@ use std::{
 pub mod editors;
 
 pub const NAME_GRID_ID: &str = "FyroxNameGrid";
+pub const SPLITTER_WIDTH: f32 = 4.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HashMapAction {
@@ -1017,7 +1017,10 @@ impl Inspector {
                 );
             }
         }
-        ui.send(self.thumb, WidgetMessage::Margin(Thickness::left(width)));
+        ui.send(
+            self.thumb,
+            WidgetMessage::Margin(Thickness::left(width - SPLITTER_WIDTH)),
+        );
     }
 
     fn on_thumb_drag_started(&mut self, position: Vector2<f32>) {
@@ -1321,6 +1324,7 @@ pub fn make_expander_container(
         } else {
             Column::strict(width)
         })
+        .with_expander_name(NAME_GRID_ID)
         .with_expanded(true)
         .with_header(header)
         .with_content(content)
@@ -1970,26 +1974,31 @@ impl InspectorBuilder {
     }
 
     pub fn build(self, ctx: &mut BuildContext) -> Handle<Inspector> {
-        let thumb = ThumbBuilder::new(
-            WidgetBuilder::new()
-                .with_horizontal_alignment(HorizontalAlignment::Left)
-                .with_margin(Thickness::left(self.context.name_column_width))
-                .with_visibility(self.context.is_root())
-                .with_child(
-                    DecoratorBuilder::new(BorderBuilder::new(
-                        WidgetBuilder::new()
-                            .with_width(4.0)
-                            .with_cursor(Some(CursorIcon::Grab))
-                            .with_foreground(Brush::Solid(Color::opaque(0, 150, 0)).into()),
+        let thumb = if self.context.is_root() {
+            ThumbBuilder::new(
+                WidgetBuilder::new()
+                    .with_horizontal_alignment(HorizontalAlignment::Left)
+                    .with_margin(Thickness::left(
+                        self.context.name_column_width - SPLITTER_WIDTH,
                     ))
-                    .with_pressable(false)
-                    .with_selected(false)
-                    .with_normal_brush(Brush::Solid(Color::opaque(0, 150, 0)).into())
-                    .with_hover_brush(Brush::Solid(Color::opaque(0, 255, 0)).into())
-                    .build(ctx),
-                ),
-        )
-        .build(ctx);
+                    .with_child(
+                        DecoratorBuilder::new(BorderBuilder::new(
+                            WidgetBuilder::new()
+                                .with_width(SPLITTER_WIDTH)
+                                .with_cursor(Some(CursorIcon::Grab))
+                                .with_foreground(ctx.style.property(Style::BRUSH_DARKER)),
+                        ))
+                        .with_pressable(false)
+                        .with_selected(false)
+                        .with_normal_brush(ctx.style.property(Style::BRUSH_DARK))
+                        .with_hover_brush(ctx.style.property(Style::BRUSH_DARKEST))
+                        .build(ctx),
+                    ),
+            )
+            .build(ctx)
+        } else {
+            Handle::NONE
+        };
 
         let canvas = Inspector {
             widget: self
