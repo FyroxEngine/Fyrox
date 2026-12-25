@@ -258,6 +258,7 @@ impl ExpanderBuilder {
         self
     }
 
+    /// Sets the name of the expander grid.
     pub fn with_expander_name(mut self, name: impl Into<ImmutableString>) -> Self {
         self.expander_name = name.into();
         self

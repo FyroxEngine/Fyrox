@@ -1000,21 +1000,27 @@ impl Inspector {
         None
     }
 
-    fn apply_name_column_width(&self, ui: &UserInterface, width: f32) {
+    fn apply_name_column_width(&self, ui: &mut UserInterface, width: f32) {
         if !self.context.is_root() {
             return;
         }
-        for (handle, node) in ui.traverse_iter(self.context.stack_panel) {
+        let sender = ui.sender();
+        for (handle, node) in ui.traverse_iter_mut(self.context.stack_panel) {
             if let Some(grid) = node.cast::<Grid>()
                 && grid.name.as_str() == NAME_GRID_ID
             {
-                ui.send(
-                    handle,
-                    GridMessage::Column {
-                        index: 0,
-                        column: Column::strict(width),
-                    },
+                Log::verify(
+                    sender.send(
+                        UiMessage::with_data(GridMessage::Column {
+                            index: 0,
+                            column: Column::strict(width),
+                        })
+                        .with_destination(handle.transmute())
+                        .with_direction(MessageDirection::ToWidget),
+                    ),
                 );
+            } else if let Some(inspector) = node.cast_mut::<Inspector>() {
+                inspector.context.name_column_width = width;
             }
         }
         ui.send(
@@ -1030,7 +1036,7 @@ impl Inspector {
         });
     }
 
-    fn on_thumb_drag_delta(&mut self, ui: &UserInterface, offset: Vector2<f32>) {
+    fn on_thumb_drag_delta(&mut self, ui: &mut UserInterface, offset: Vector2<f32>) {
         let context = some_or_return!(self.drag_context.as_ref());
         self.apply_name_column_width(ui, context.initial_width + offset.x)
     }
