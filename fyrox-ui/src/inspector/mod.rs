@@ -77,6 +77,10 @@ pub mod editors;
 pub const NAME_GRID_ID: &str = "FyroxNameGrid";
 pub const SPLITTER_WIDTH: f32 = 4.0;
 
+fn make_splitter_margin(name_column_width: f32) -> Thickness {
+    Thickness::left(name_column_width - SPLITTER_WIDTH)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum HashMapAction {
     Insert {
@@ -1025,7 +1029,7 @@ impl Inspector {
         }
         ui.send(
             self.thumb,
-            WidgetMessage::Margin(Thickness::left(width - SPLITTER_WIDTH)),
+            WidgetMessage::Margin(make_splitter_margin(width)),
         );
     }
 
@@ -1840,7 +1844,7 @@ impl Control for Inspector {
                     ui.post(self.handle, InspectorMessage::ContextChanged);
                     ui.send(
                         self.thumb,
-                        WidgetMessage::Margin(Thickness::left(ctx.name_column_width)),
+                        WidgetMessage::Margin(make_splitter_margin(ctx.name_column_width)),
                     );
                     ui.send(
                         self.thumb,
@@ -1984,9 +1988,7 @@ impl InspectorBuilder {
             ThumbBuilder::new(
                 WidgetBuilder::new()
                     .with_horizontal_alignment(HorizontalAlignment::Left)
-                    .with_margin(Thickness::left(
-                        self.context.name_column_width - SPLITTER_WIDTH,
-                    ))
+                    .with_margin(make_splitter_margin(self.context.name_column_width))
                     .with_child(
                         DecoratorBuilder::new(BorderBuilder::new(
                             WidgetBuilder::new()
