@@ -27,6 +27,7 @@ use crate::{
     core::{
         PhantomDataSendSync, color::Color, pool::Handle, reflect::prelude::*, visitor::prelude::*,
     },
+    expander::{Expander, ExpanderMessage},
     grid::{Column, GridBuilder, Row},
     inspector::{
         CollectionAction, FieldAction, InspectorError, ObjectValue, PropertyChanged,
@@ -579,6 +580,17 @@ where
         let value = property_info.cast_value::<Vec<T>>()?;
 
         if value.len() != instance_ref.items.len() {
+            let expanded_states: Vec<Option<bool>> = instance_ref
+                .items
+                .iter()
+                .map(|item| {
+                    ui.try_get_node(item.container)
+                        .ok()
+                        .and_then(|node| node.cast::<Expander>())
+                        .map(|expander| *expander.is_expanded)
+                })
+                .collect();
+
             // Re-create items.
             let items = create_items(
                 value.iter(),
@@ -596,6 +608,12 @@ where
                 base_path,
                 has_parent_object,
             )?;
+
+            for (item, expanded) in items.iter().zip(expanded_states) {
+                if expanded == Some(false) {
+                    ui.send_sync(item.container, ExpanderMessage::Expand(false));
+                }
+            }
 
             Ok(Some(UiMessage::for_widget(
                 instance,
@@ -692,5 +710,147 @@ where
         }
 
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::algebra::Vector2;
+    use crate::inspector::editors::inspectable::InspectablePropertyEditorDefinition;
+
+    #[derive(Clone, Debug, Default, PartialEq, Reflect)]
+    #[reflect(type_uuid = "e2b79c6d-1f45-4c8d-9a3b-6d5e4f3a2b1c")]
+    struct TestItem {
+        value: i32,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Reflect)]
+    #[reflect(type_uuid = "f3c8ad7e-2e56-4d9e-ab4c-7e6f5a4b3c2d")]
+    struct TestOwner {
+        items: Vec<TestItem>,
+    }
+
+    fn drain_messages(ui: &mut UserInterface) {
+        ui.update(Vector2::new(800.0, 600.0), 1.0 / 60.0, &Default::default());
+        while ui.poll_message().is_some() {}
+    }
+
+    #[test]
+    fn preserves_expanded_state_when_adding_item() {
+        let mut ui = UserInterface::new(Vector2::new(800.0, 600.0));
+        let definitions = PropertyEditorDefinitionContainer::with_default_editors();
+        definitions.insert(InspectablePropertyEditorDefinition::<TestItem>::new());
+        definitions.insert(VecCollectionPropertyEditorDefinition::<TestItem>::new());
+        let definitions = Arc::new(definitions);
+
+        let owner_one = TestOwner {
+            items: vec![TestItem { value: 1 }],
+        };
+        let metadata = FieldMetadata {
+            name: "items",
+            display_name: "Items",
+            read_only: false,
+            immutable_collection: false,
+            min_value: None,
+            max_value: None,
+            step: None,
+            precision: None,
+            tag: "",
+            doc: "",
+        };
+        let field_one = FieldRef {
+            metadata: &metadata,
+            value: &owner_one.items,
+        };
+
+        let def = VecCollectionPropertyEditorDefinition::<TestItem>::new();
+        let instance = def
+            .create_instance(PropertyEditorBuildContext {
+                root_object: &owner_one,
+                build_context: &mut ui.build_ctx(),
+                property_info: &field_one,
+                environment: None,
+                definition_container: definitions.clone(),
+                layer_index: 0,
+                generate_property_string_values: false,
+                filter: PropertyFilter::default(),
+                name_column_width: 150.0,
+                hide_name_column: false,
+                base_path: String::new(),
+                has_parent_object: false,
+            })
+            .unwrap();
+
+        let editor = instance.editor();
+        let first_container = ui
+            .node(editor)
+            .cast::<CollectionEditor<TestItem>>()
+            .unwrap()
+            .items[0]
+            .container;
+        assert!(
+            *ui.node(first_container)
+                .cast::<Expander>()
+                .unwrap()
+                .is_expanded
+        );
+
+        ui.send(first_container, ExpanderMessage::Expand(false));
+        drain_messages(&mut ui);
+        assert!(
+            !*ui.node(first_container)
+                .cast::<Expander>()
+                .unwrap()
+                .is_expanded
+        );
+
+        let owner_two = TestOwner {
+            items: vec![TestItem { value: 1 }, TestItem { value: 2 }],
+        };
+        let field_two = FieldRef {
+            metadata: &metadata,
+            value: &owner_two.items,
+        };
+        let msg = def
+            .create_message(PropertyEditorMessageContext {
+                root_object: &owner_two,
+                property_info: &field_two,
+                environment: None,
+                definition_container: definitions,
+                instance: editor,
+                layer_index: 0,
+                ui: &mut ui,
+                generate_property_string_values: false,
+                filter: PropertyFilter::default(),
+                name_column_width: 150.0,
+                hide_name_column: false,
+                base_path: String::new(),
+                has_parent_object: false,
+            })
+            .unwrap()
+            .expect("expected CollectionEditorMessage::Items");
+
+        ui.send_message(msg);
+        drain_messages(&mut ui);
+
+        let items = &ui
+            .node(editor)
+            .cast::<CollectionEditor<TestItem>>()
+            .unwrap()
+            .items;
+        assert_eq!(items.len(), 2);
+        assert!(
+            !*ui.node(items[0].container)
+                .cast::<Expander>()
+                .unwrap()
+                .is_expanded
+        );
+        assert!(
+            *ui.node(items[1].container)
+                .cast::<Expander>()
+                .unwrap()
+                .is_expanded
+        );
     }
 }
