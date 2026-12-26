@@ -115,7 +115,7 @@ impl NetStream {
         let end = 4 + length;
 
         // The actual data could be missing (i.e. because it is not delivered yet).
-        if let Some(data) = self.rx_buffer.as_slice().get(4..end) {
+        if let Some(data) = self.rx_buffer.get(4..end) {
             let message = match bincode::deserialize::<M>(data) {
                 Ok(message) => Some(message),
                 Err(err) => {
