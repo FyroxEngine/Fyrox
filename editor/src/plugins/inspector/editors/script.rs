@@ -213,7 +213,6 @@ impl ScriptPropertyEditorBuilder {
         filter: PropertyFilter,
         script: &Option<Script>,
         definition_container: Arc<PropertyEditorDefinitionContainer>,
-        name_column_width: f32,
         has_parent_object: bool,
         ctx: &mut BuildContext,
     ) -> Handle<ScriptPropertyEditor> {
@@ -227,7 +226,6 @@ impl ScriptPropertyEditorBuilder {
                 layer_index,
                 generate_property_string_values,
                 filter,
-                name_column_width,
                 hide_name_column: false,
                 base_path: Default::default(),
                 has_parent_object,
@@ -365,13 +363,11 @@ impl PropertyEditorDefinition for ScriptPropertyEditorDefinition {
                     ctx.filter,
                     value,
                     ctx.definition_container.clone(),
-                    ctx.name_column_width,
                     ctx.has_parent_object,
                     ctx.build_context,
                 );
                 editor
             },
-            ctx.name_column_width,
             ctx.hide_name_column,
             None,
             value.type_info_ref().type_name,
@@ -452,7 +448,6 @@ impl PropertyEditorDefinition for ScriptPropertyEditorDefinition {
                         layer_index: ctx.layer_index + 1,
                         generate_property_string_values: ctx.generate_property_string_values,
                         filter: ctx.filter,
-                        name_column_width: ctx.name_column_width,
                         hide_name_column: false,
                         base_path: Default::default(),
                         has_parent_object: ctx.has_parent_object,

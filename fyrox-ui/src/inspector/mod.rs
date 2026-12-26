@@ -733,6 +733,8 @@ pub struct Inspector {
     #[reflect(hidden)]
     #[visit(skip)]
     pub context: InspectorContext,
+    /// A width of the property name column.
+    pub name_column_width: f32,
 }
 
 impl ConstructorProvider<UiNode, UserInterface> for Inspector {
@@ -1024,7 +1026,7 @@ impl Inspector {
                     ),
                 );
             } else if let Some(inspector) = node.cast_mut::<Inspector>() {
-                inspector.context.name_column_width = width;
+                inspector.name_column_width = width;
             }
         }
         ui.send(
@@ -1036,7 +1038,7 @@ impl Inspector {
     fn on_thumb_drag_started(&mut self, position: Vector2<f32>) {
         self.drag_context = Some(DragContext {
             position,
-            initial_width: self.context.name_column_width,
+            initial_width: self.name_column_width,
         });
     }
 
@@ -1048,7 +1050,7 @@ impl Inspector {
     fn on_thumb_drag_completed(&mut self, position: Vector2<f32>) {
         if let Some(context) = self.drag_context.take() {
             let delta = position - context.position;
-            self.context.name_column_width += delta.x;
+            self.name_column_width += delta.x;
         }
     }
 }
@@ -1179,8 +1181,6 @@ pub struct InspectorContext {
     /// Type id of the object for which the context was created.
     pub object_type_id: TypeId,
     pub object_id: u64,
-    /// A width of the property name column.
-    pub name_column_width: f32,
     pub hide_name_column: bool,
     /// A flag, that defines whether the inspectable object has a parent object from which it can
     /// obtain initial property values when clicking on "Revert" button. This flag is used only for
@@ -1212,7 +1212,6 @@ impl Default for InspectorContext {
             environment: None,
             object_type_id: ().type_id(),
             object_id: 0,
-            name_column_width: 150.0,
             hide_name_column: false,
             has_parent_object: false,
             layer_index: 0,
@@ -1313,7 +1312,6 @@ pub fn make_expander_container(
     description: &str,
     header: Handle<impl ObjectOrVariant<UiNode>>,
     content: Handle<impl ObjectOrVariant<UiNode>>,
-    width: f32,
     hide_name_column: bool,
     text_brush: Option<Brush>,
     type_name: &str,
@@ -1329,11 +1327,6 @@ pub fn make_expander_container(
             type_name,
             ctx,
         ))
-        .with_expander_column(if hide_name_column {
-            Column::strict(0.0)
-        } else {
-            Column::strict(width)
-        })
         .with_expander_name(NAME_GRID_ID)
         .with_expanded(true)
         .with_header(header)
@@ -1375,8 +1368,6 @@ fn make_simple_property_container(
     title: Handle<Text>,
     editor: Handle<impl ObjectOrVariant<UiNode>>,
     description: &str,
-    width: f32,
-    hide_name_column: bool,
     ctx: &mut BuildContext,
 ) -> Handle<UiNode> {
     ctx[editor.to_base()].set_row(0).set_column(1);
@@ -1393,10 +1384,7 @@ fn make_simple_property_container(
             .with_child(editor),
     )
     .add_row(Row::auto())
-    .add_columns(vec![
-        Column::strict(if hide_name_column { 0.0 } else { width }),
-        Column::stretch(),
-    ])
+    .add_columns(vec![Column::auto(), Column::stretch()])
     .build(ctx)
     .to_base()
 }
@@ -1459,7 +1447,6 @@ pub struct InspectorContextArgs<'a, 'b, 'c> {
     pub layer_index: usize,
     pub generate_property_string_values: bool,
     pub filter: PropertyFilter,
-    pub name_column_width: f32,
     pub hide_name_column: bool,
     pub base_path: String,
     /// A flag, that defines whether the inspectable object has a parent object from which it can
@@ -1497,7 +1484,6 @@ impl InspectorContext {
             layer_index,
             generate_property_string_values,
             filter,
-            name_column_width,
             hide_name_column,
             base_path,
             has_parent_object,
@@ -1540,7 +1526,6 @@ impl InspectorContext {
                             layer_index,
                             generate_property_string_values,
                             filter: filter.clone(),
-                            name_column_width,
                             hide_name_column,
                             base_path: property_path.clone(),
                             has_parent_object,
@@ -1563,8 +1548,6 @@ impl InspectorContext {
                                         },
                                         editor,
                                         &description,
-                                        name_column_width,
-                                        hide_name_column,
                                         ctx,
                                     ),
                                     editor,
@@ -1605,8 +1588,6 @@ impl InspectorContext {
                                     ))
                                     .build(ctx),
                                 &description,
-                                name_column_width,
-                                false,
                                 ctx,
                             )
                         }
@@ -1625,8 +1606,6 @@ impl InspectorContext {
                             ))
                             .build(ctx),
                         &description,
-                        name_column_width,
-                        false,
                         ctx,
                     ));
                 }
@@ -1692,7 +1671,6 @@ impl InspectorContext {
             environment,
             object_type_id: object_type_id(object),
             object_id: fat_ptr_to_addr(object),
-            name_column_width,
             hide_name_column,
             has_parent_object,
             layer_index,
@@ -1749,7 +1727,6 @@ impl InspectorContext {
                             environment: self.environment.clone(),
                             generate_property_string_values,
                             filter: filter.clone(),
-                            name_column_width: self.name_column_width,
                             hide_name_column: self.hide_name_column,
                             base_path: base_path.clone(),
                             has_parent_object: self.has_parent_object,
@@ -1844,12 +1821,13 @@ impl Control for Inspector {
                     ui.post(self.handle, InspectorMessage::ContextChanged);
                     ui.send(
                         self.thumb,
-                        WidgetMessage::Margin(make_splitter_margin(ctx.name_column_width)),
+                        WidgetMessage::Margin(make_splitter_margin(self.name_column_width)),
                     );
                     ui.send(
                         self.thumb,
                         WidgetMessage::Visibility(self.context.is_root()),
                     );
+                    self.apply_name_column_width(ui, self.name_column_width);
                 }
                 InspectorMessage::PropertyContextMenuStatus {
                     can_clone,
@@ -1958,6 +1936,7 @@ impl Control for Inspector {
 pub struct InspectorBuilder {
     widget_builder: WidgetBuilder,
     context: InspectorContext,
+    name_column_width: f32,
 }
 
 impl InspectorBuilder {
@@ -1965,6 +1944,7 @@ impl InspectorBuilder {
         Self {
             widget_builder,
             context: Default::default(),
+            name_column_width: 150.0,
         }
     }
 
@@ -1983,12 +1963,17 @@ impl InspectorBuilder {
         self
     }
 
+    pub fn with_name_column_width(mut self, name_column_width: f32) -> Self {
+        self.name_column_width = name_column_width;
+        self
+    }
+
     pub fn build(self, ctx: &mut BuildContext) -> Handle<Inspector> {
         let thumb = if self.context.is_root() {
             ThumbBuilder::new(
                 WidgetBuilder::new()
                     .with_horizontal_alignment(HorizontalAlignment::Left)
-                    .with_margin(make_splitter_margin(self.context.name_column_width))
+                    .with_margin(make_splitter_margin(self.name_column_width))
                     .with_child(
                         DecoratorBuilder::new(BorderBuilder::new(
                             WidgetBuilder::new()
@@ -2008,7 +1993,7 @@ impl InspectorBuilder {
             Handle::NONE
         };
 
-        let canvas = Inspector {
+        let inspector = Inspector {
             widget: self
                 .widget_builder
                 .with_preview_messages(true)
@@ -2018,8 +2003,10 @@ impl InspectorBuilder {
             thumb,
             drag_context: None,
             context: self.context,
+            name_column_width: self.name_column_width,
         };
-        ctx.add(canvas)
+        inspector.apply_name_column_width(ctx.inner_mut(), self.name_column_width);
+        ctx.add(inspector)
     }
 }
 

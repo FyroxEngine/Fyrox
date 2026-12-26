@@ -255,7 +255,6 @@ impl SettingsWindow {
             layer_index: 0,
             generate_property_string_values: true,
             filter: Default::default(),
-            name_column_width: 250.0,
             hide_name_column: false,
             base_path: Default::default(),
             has_parent_object: false,

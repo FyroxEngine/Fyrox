@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::inspector::FieldAction::InspectableAction;
-use crate::inspector::{HEADER_MARGIN, InspectorEnvironmentContainer, LAYER_OFFSET};
 use crate::{
     BuildContext, Control, HorizontalAlignment, Thickness, UiNode, UserInterface,
     VerticalAlignment,
@@ -29,14 +27,16 @@ use crate::{
     },
     grid::{Column, GridBuilder, Row},
     inspector::{
-        CollectionAction, FieldAction, InspectorError, ObjectValue, PropertyChanged,
+        CollectionAction, FieldAction,
+        FieldAction::InspectableAction,
+        InspectorEnvironmentContainer, InspectorError, NAME_GRID_ID, ObjectValue, PropertyChanged,
         PropertyFilter,
         editors::{
             PropertyEditorBuildContext, PropertyEditorDefinition,
             PropertyEditorDefinitionContainer, PropertyEditorInstance,
             PropertyEditorMessageContext, PropertyEditorTranslationContext,
         },
-        make_expander_container, make_property_margin,
+        make_expander_container,
     },
     message::{DeliveryMode, MessageData, MessageDirection, UiMessage},
     resources,
@@ -56,7 +56,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Default, Visit, Reflect)]
 #[reflect(type_uuid = "88d3a376-37db-4dbb-bdaf-794f82970690")]
 pub struct Item {
-    editor_instance: Handle<UiNode>,
+    editor: Handle<UiNode>,
     container: Handle<UiNode>,
     remove: Handle<Button>,
 }
@@ -148,7 +148,7 @@ impl<T: CollectionItem> Control for CollectionEditor<T> {
         } else if let Some(index) = self
             .items
             .iter()
-            .position(|i| i.editor_instance == message.destination())
+            .position(|i| i.editor == message.destination())
         {
             ui.post(
                 self.handle,
@@ -219,7 +219,6 @@ fn create_items<'a, 'b, T, I>(
     generate_property_string_values: bool,
     filter: PropertyFilter,
     immutable_collection: bool,
-    name_column_width: f32,
     hide_name_column: bool,
     base_path: String,
     has_parent_object: bool,
@@ -263,7 +262,6 @@ where
                         layer_index: layer_index + 1,
                         generate_property_string_values,
                         filter: filter.clone(),
-                        name_column_width,
                         hide_name_column,
                         base_path: format!("{base_path}[{index}]"),
                         has_parent_object,
@@ -283,18 +281,23 @@ where
 
             match editor_instance {
                 PropertyEditorInstance::Simple { editor } => {
-                    ctx[editor].set_margin(make_property_margin(
-                        name_column_width - LAYER_OFFSET - HEADER_MARGIN.left,
-                        0,
-                    ));
+                    ctx[editor].set_column(1);
+                    let wrapper = GridBuilder::new(
+                        WidgetBuilder::new()
+                            .with_name(NAME_GRID_ID)
+                            .with_child(editor),
+                    )
+                    .add_row(Row::auto())
+                    .add_column(Column::auto())
+                    .add_column(Column::stretch())
+                    .build(ctx);
 
                     let container = make_expander_container(
                         layer_index + 1,
                         display_name.as_str(),
                         property_info.doc,
                         remove,
-                        editor_instance.container(),
-                        name_column_width,
+                        wrapper,
                         hide_name_column,
                         None,
                         item.type_info_ref().type_name,
@@ -302,14 +305,14 @@ where
                     );
 
                     items.push(Item {
-                        editor_instance: editor_instance.editor(),
+                        editor,
                         container,
                         remove,
                     });
                 }
                 PropertyEditorInstance::Custom { container, editor } => {
                     items.push(Item {
-                        editor_instance: editor,
+                        editor,
                         container,
                         remove,
                     });
@@ -396,7 +399,6 @@ where
         ctx: &mut BuildContext,
         object: &'a dyn Reflect,
         property_info: &FieldRef<'a, '_>,
-        name_column_width: f32,
         hide_name_column: bool,
         base_path: String,
         has_parent_object: bool,
@@ -418,7 +420,6 @@ where
                 self.generate_property_string_values,
                 self.filter,
                 self.immutable_collection,
-                name_column_width,
                 hide_name_column,
                 base_path,
                 has_parent_object,
@@ -523,7 +524,6 @@ where
                     ctx.build_context,
                     ctx.root_object,
                     ctx.property_info,
-                    ctx.name_column_width,
                     ctx.hide_name_column,
                     ctx.base_path.clone(),
                     ctx.has_parent_object,
@@ -535,7 +535,6 @@ where
             ctx.property_info.doc,
             add,
             editor,
-            ctx.name_column_width,
             ctx.hide_name_column,
             None,
             value.type_info_ref().type_name,
@@ -562,7 +561,6 @@ where
             environment,
             generate_property_string_values,
             filter,
-            name_column_width,
             hide_name_column,
             base_path,
             has_parent_object,
@@ -591,7 +589,6 @@ where
                 generate_property_string_values,
                 filter,
                 property_info.immutable_collection,
-                name_column_width,
                 hide_name_column,
                 base_path,
                 has_parent_object,
@@ -637,12 +634,11 @@ where
                                 property_info: &proxy_property_info,
                                 environment: environment.clone(),
                                 definition_container: definition_container.clone(),
-                                instance: item.editor_instance,
+                                instance: item.editor,
                                 layer_index: layer_index + 1,
                                 ui,
                                 generate_property_string_values,
                                 filter: filter.clone(),
-                                name_column_width,
                                 hide_name_column,
                                 base_path: format!("{base_path}[{index}]"),
                                 has_parent_object,

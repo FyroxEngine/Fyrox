@@ -188,8 +188,6 @@ pub struct PropertyEditorBuildContext<'a, 'b, 'c, 'd> {
     pub generate_property_string_values: bool,
     /// Determines how properties should be filtered in any Inspectors created within the editor that is being built.
     pub filter: PropertyFilter,
-    /// Width of the property name column.
-    pub name_column_width: f32,
     pub hide_name_column: bool,
     pub base_path: String,
     /// A flag, that defines whether the inspectable object has a parent object from which it can
@@ -230,8 +228,6 @@ pub struct PropertyEditorMessageContext<'a, 'b, 'c> {
     pub generate_property_string_values: bool,
     /// Determines how properties should be filtered in any Inspectors that are updated by the created message.
     pub filter: PropertyFilter,
-    /// Width of the property name column.
-    pub name_column_width: f32,
     pub hide_name_column: bool,
     pub base_path: String,
     /// A flag, that defines whether the inspectable object has a parent object from which it can

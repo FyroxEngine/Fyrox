@@ -23,22 +23,18 @@
 
 #![warn(missing_docs)]
 
-use crate::check_box::CheckBox;
-use crate::message::MessageData;
 use crate::{
     BuildContext, Control, UiNode, UserInterface, VerticalAlignment,
-    check_box::{CheckBoxBuilder, CheckBoxMessage},
-    core::pool::Handle,
-    core::{reflect::prelude::*, visitor::prelude::*},
+    check_box::{CheckBox, CheckBoxBuilder, CheckBoxMessage},
+    core::{
+        ImmutableString, pool::Handle, pool::ObjectOrVariant, reflect::prelude::*,
+        variable::InheritableVariable, visitor::prelude::*,
+    },
     grid::{Column, GridBuilder, Row},
-    message::UiMessage,
+    message::{MessageData, UiMessage},
     utils::{ArrowDirection, make_arrow},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
-use fyrox_core::ImmutableString;
-use fyrox_core::pool::ObjectOrVariant;
-
-use fyrox_core::variable::InheritableVariable;
 use fyrox_graph::constructor::{ConstructorProvider, GraphNodeConstructor};
 
 /// A set messages that can be used to either alternate the state of an [`Expander`] widget, or to listen for
@@ -210,7 +206,6 @@ pub struct ExpanderBuilder {
     content: Handle<UiNode>,
     check_box: Handle<CheckBox>,
     is_expanded: bool,
-    expander_column: Option<Column>,
     expander_name: ImmutableString,
 }
 
@@ -223,7 +218,6 @@ impl ExpanderBuilder {
             content: Handle::NONE,
             check_box: Default::default(),
             is_expanded: true,
-            expander_column: None,
             expander_name: Default::default(),
         }
     }
@@ -249,12 +243,6 @@ impl ExpanderBuilder {
     /// Sets the desired checkbox (arrow part) of the expander.
     pub fn with_checkbox(mut self, check_box: Handle<CheckBox>) -> Self {
         self.check_box = check_box;
-        self
-    }
-
-    /// Sets the desired expander column properties of the expander.
-    pub fn with_expander_column(mut self, expander_column: Column) -> Self {
-        self.expander_column = Some(expander_column);
         self
     }
 
@@ -291,7 +279,7 @@ impl ExpanderBuilder {
                 .with_name(self.expander_name),
         )
         .add_row(Row::auto())
-        .add_column(self.expander_column.unwrap_or_else(Column::auto))
+        .add_column(Column::auto())
         .add_column(Column::stretch())
         .build(ctx);
 

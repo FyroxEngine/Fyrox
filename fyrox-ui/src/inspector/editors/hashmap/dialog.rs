@@ -192,7 +192,6 @@ impl<K: HashMapKey> SelectHashMapKeyDialogWindowBuilder<K> {
                             layer_index: 0,
                             generate_property_string_values: false,
                             filter: Default::default(),
-                            name_column_width: 0.0,
                             hide_name_column: true,
                             base_path: "".to_string(),
                             has_parent_object: false,

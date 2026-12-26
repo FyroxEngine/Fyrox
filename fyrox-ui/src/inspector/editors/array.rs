@@ -36,7 +36,8 @@ use crate::{
     widget::{Widget, WidgetBuilder},
 };
 
-use crate::inspector::{HEADER_MARGIN, InspectorEnvironmentContainer, LAYER_OFFSET};
+use crate::grid::{Column, Grid, GridBuilder};
+use crate::inspector::{HEADER_MARGIN, InspectorEnvironmentContainer, LAYER_OFFSET, NAME_GRID_ID};
 use crate::message::{DeliveryMode, MessageData};
 use fyrox_graph::SceneGraph;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ use std::{any::TypeId, fmt::Debug};
 #[reflect(type_uuid = "5c6e4785-8e2d-441f-8478-523900394b93")]
 pub struct Item {
     pub editor_instance: PropertyEditorInstance,
+    pub wrapper: Handle<Grid>,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -120,7 +122,6 @@ fn create_items<'a, 'b, T, I>(
     layer_index: usize,
     generate_property_string_values: bool,
     filter: PropertyFilter,
-    name_column_width: f32,
     hide_name_column: bool,
     base_path: String,
     has_parent_object: bool,
@@ -166,21 +167,27 @@ where
                         layer_index: layer_index + 1,
                         generate_property_string_values,
                         filter: filter.clone(),
-                        name_column_width,
                         hide_name_column,
                         base_path: format!("{base_path}[{index}]"),
                         has_parent_object,
                     })?;
 
+            let wrapper = GridBuilder::new(
+                WidgetBuilder::new()
+                    .with_name(NAME_GRID_ID)
+                    .with_child(editor.container()),
+            )
+            .add_column(Column::auto())
+            .add_column(Column::stretch())
+            .build(ctx);
+
             if let PropertyEditorInstance::Simple { editor } = editor {
-                ctx[editor].set_margin(make_property_margin(
-                    name_column_width - LAYER_OFFSET - HEADER_MARGIN.left,
-                    0,
-                ));
+                ctx[editor].set_margin(make_property_margin(LAYER_OFFSET - HEADER_MARGIN.left, 0));
             }
 
             items.push(Item {
                 editor_instance: editor,
+                wrapper,
             });
         } else {
             return Err(InspectorError::Custom(format!(
@@ -251,7 +258,6 @@ where
         ctx: &mut BuildContext,
         object: &'a dyn Reflect,
         property_info: &FieldRef<'a, '_>,
-        name_column_width: f32,
         hide_name_column: bool,
         base_path: String,
         has_parent_object: bool,
@@ -272,7 +278,6 @@ where
                 self.layer_index,
                 self.generate_property_string_values,
                 self.filter,
-                name_column_width,
                 hide_name_column,
                 base_path,
                 has_parent_object,
@@ -349,7 +354,6 @@ where
                     ctx.build_context,
                     ctx.root_object,
                     ctx.property_info,
-                    ctx.name_column_width,
                     ctx.hide_name_column,
                     ctx.base_path.clone(),
                     ctx.has_parent_object,
@@ -361,7 +365,6 @@ where
             ctx.property_info.doc,
             Handle::<UiNode>::NONE,
             editor,
-            ctx.name_column_width,
             false,
             None,
             value.type_info_ref().type_name,
@@ -388,7 +391,6 @@ where
             filter,
             definition_container,
             environment,
-            name_column_width,
             hide_name_column,
             base_path,
             has_parent_object,
@@ -446,7 +448,6 @@ where
                             ui,
                             generate_property_string_values,
                             filter: filter.clone(),
-                            name_column_width,
                             hide_name_column,
                             base_path: format!("{base_path}[{index}]"),
                             has_parent_object,

@@ -89,9 +89,6 @@ pub struct EnumPropertyEditor<T: InspectableEnum> {
     pub filter: PropertyFilter,
     #[visit(skip)]
     #[reflect(hidden)]
-    pub name_column_width: f32,
-    #[visit(skip)]
-    #[reflect(hidden)]
     pub base_path: String,
     #[visit(skip)]
     #[reflect(hidden)]
@@ -116,7 +113,6 @@ impl<T: InspectableEnum> Clone for EnumPropertyEditor<T> {
             layer_index: self.layer_index,
             generate_property_string_values: self.generate_property_string_values,
             filter: self.filter.clone(),
-            name_column_width: self.name_column_width,
             base_path: self.base_path.clone(),
             has_parent_object: self.has_parent_object,
         }
@@ -155,7 +151,6 @@ impl<T: InspectableEnum> Control for EnumPropertyEditor<T> {
                 layer_index: self.layer_index,
                 generate_property_string_values: self.generate_property_string_values,
                 filter: self.filter.clone(),
-                name_column_width: self.name_column_width,
                 hide_name_column: false,
                 base_path: self.base_path.clone(),
                 has_parent_object: self.has_parent_object,
@@ -248,7 +243,6 @@ impl EnumPropertyEditorBuilder {
         root_object: &dyn Reflect,
         definition: &EnumPropertyEditorDefinition<T>,
         value: &T,
-        name_column_width: f32,
         base_path: String,
         has_parent_object: bool,
     ) -> Handle<EnumPropertyEditor<T>> {
@@ -265,7 +259,6 @@ impl EnumPropertyEditorBuilder {
             layer_index: self.layer_index,
             generate_property_string_values: self.generate_property_string_values,
             filter: self.filter.clone(),
-            name_column_width,
             hide_name_column: false,
             base_path: base_path.clone(),
             has_parent_object,
@@ -289,7 +282,6 @@ impl EnumPropertyEditorBuilder {
             layer_index: self.layer_index,
             generate_property_string_values: self.generate_property_string_values,
             filter: self.filter,
-            name_column_width,
             base_path,
             has_parent_object,
         };
@@ -403,7 +395,6 @@ where
                 ctx.root_object,
                 self,
                 value,
-                ctx.name_column_width,
                 ctx.base_path.clone(),
                 ctx.has_parent_object,
             );
@@ -414,7 +405,6 @@ where
             ctx.property_info.doc,
             variant_selector,
             editor,
-            ctx.name_column_width,
             ctx.hide_name_column,
             None,
             value.type_info_ref().type_name,
@@ -466,7 +456,6 @@ where
                 layer_index: ctx.layer_index + 1,
                 generate_property_string_values: ctx.generate_property_string_values,
                 filter: ctx.filter,
-                name_column_width: ctx.name_column_width,
                 hide_name_column: false,
                 base_path: ctx.base_path.clone(),
                 has_parent_object: ctx.has_parent_object,
