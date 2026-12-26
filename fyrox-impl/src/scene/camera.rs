@@ -448,6 +448,18 @@ impl FitParameters {
 }
 
 impl Camera {
+    fn effective_frame_size(&self, fallback: Vector2<f32>) -> Vector2<f32> {
+        if let Some(TextureKind::Rectangle { width, height }) = self
+            .render_target
+            .as_ref()
+            .and_then(|rt| rt.data_ref().as_loaded_ref().map(|rt| rt.kind()))
+        {
+            Vector2::new(width as f32, height as f32)
+        } else {
+            fallback
+        }
+    }
+
     /// Explicitly calculates view and projection matrices. Normally, you should not call
     /// this method, it will be called automatically when new frame starts.
     #[inline]
@@ -811,30 +823,20 @@ impl NodeTrait for Camera {
     }
 
     fn update(&mut self, context: &mut UpdateContext) {
-        let frame_size = if let Some(TextureKind::Rectangle { width, height }) = self
-            .render_target
-            .as_ref()
-            .and_then(|rt| rt.data_ref().as_loaded_ref().map(|rt| rt.kind()))
-        {
-            Vector2::new(width as f32, height as f32)
-        } else {
-            context.frame_size
-        };
-
-        self.calculate_matrices(frame_size);
+        self.calculate_matrices(self.effective_frame_size(context.frame_size));
     }
 
     fn debug_draw(&self, ctx: &mut SceneDrawingContext) {
-        let transform = self.global_transform_without_scaling();
-        ctx.draw_pyramid(
-            self.frustum().center(),
-            self.frustum().right_top_front_corner(),
-            self.frustum().left_top_front_corner(),
-            self.frustum().left_bottom_front_corner(),
-            self.frustum().right_bottom_front_corner(),
-            Color::GREEN,
-            transform,
-        );
+        let pos = self.base.global_position();
+        let look = self.base.look_vector();
+        let up = self.base.up_vector();
+        let view = Matrix4::look_at_rh(&Point3::from(pos), &Point3::from(pos + look), &up);
+        let proj = self
+            .projection
+            .matrix(self.effective_frame_size(Vector2::new(1.0, 1.0)));
+        if let Some(frustum) = Frustum::from_view_projection_matrix(proj * view) {
+            ctx.draw_frustum(&frustum, Color::GREEN);
+        }
     }
 }
 
@@ -1163,5 +1165,98 @@ impl CameraBuilder {
     /// Creates new instance of camera node and adds it to the graph.
     pub fn build(self, graph: &mut Graph) -> Handle<Camera> {
         graph.add_node(self.build_node()).to_variant()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::transform::TransformBuilder;
+
+    fn z_bounds(ctx: &SceneDrawingContext) -> (f32, f32) {
+        ctx.lines
+            .iter()
+            .flat_map(|line| [line.begin.z, line.end.z])
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), z| {
+                (min.min(z), max.max(z))
+            })
+    }
+
+    #[test]
+    fn debug_draw_uses_projection_planes_without_update() {
+        let camera = CameraBuilder::new(BaseBuilder::new())
+            .with_projection(Projection::Perspective(PerspectiveProjection {
+                fov: 60.0f32.to_radians(),
+                z_near: 0.5,
+                z_far: 20.0,
+            }))
+            .build_camera();
+
+        let mut ctx = SceneDrawingContext::default();
+        camera.debug_draw(&mut ctx);
+
+        assert_eq!(ctx.lines.len(), 12);
+        let (min_z, max_z) = z_bounds(&ctx);
+        assert!((min_z - 0.5).abs() < 1e-3, "min_z={min_z}");
+        assert!((max_z - 20.0).abs() < 1e-2, "max_z={max_z}");
+    }
+
+    #[test]
+    fn debug_draw_does_not_double_transform_after_update() {
+        let mut graph = Graph::new();
+        let handle = CameraBuilder::new(
+            BaseBuilder::new().with_local_transform(
+                TransformBuilder::new()
+                    .with_local_position(Vector3::new(10.0, 2.0, 5.0))
+                    .build(),
+            ),
+        )
+        .with_projection(Projection::Perspective(PerspectiveProjection {
+            fov: 60.0f32.to_radians(),
+            z_near: 1.0,
+            z_far: 12.0,
+        }))
+        .build(&mut graph);
+        graph.update_hierarchical_data();
+
+        let camera = &mut graph[handle];
+        camera.calculate_matrices(Vector2::new(1.0, 1.0));
+
+        let mut ctx = SceneDrawingContext::default();
+        camera.debug_draw(&mut ctx);
+
+        assert_eq!(ctx.lines.len(), 12);
+        let (min_z, max_z) = z_bounds(&ctx);
+        assert!((min_z - 6.0).abs() < 1e-3, "min_z={min_z}");
+        assert!((max_z - 17.0).abs() < 1e-2, "max_z={max_z}");
+    }
+
+    #[test]
+    fn debug_draw_orthographic_projection() {
+        let camera = CameraBuilder::new(BaseBuilder::new())
+            .with_projection(Projection::Orthographic(OrthographicProjection {
+                z_near: 1.0,
+                z_far: 15.0,
+                vertical_size: 4.0,
+            }))
+            .build_camera();
+
+        let mut ctx = SceneDrawingContext::default();
+        camera.debug_draw(&mut ctx);
+
+        assert_eq!(ctx.lines.len(), 12);
+        let (min_z, max_z) = z_bounds(&ctx);
+        assert!((min_z - 1.0).abs() < 1e-3, "min_z={min_z}");
+        assert!((max_z - 15.0).abs() < 1e-3, "max_z={max_z}");
+
+        let (min_y, max_y) = ctx
+            .lines
+            .iter()
+            .flat_map(|line| [line.begin.y, line.end.y])
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), y| {
+                (min.min(y), max.max(y))
+            });
+        assert!((min_y + 4.0).abs() < 1e-3, "min_y={min_y}");
+        assert!((max_y - 4.0).abs() < 1e-3, "max_y={max_y}");
     }
 }
