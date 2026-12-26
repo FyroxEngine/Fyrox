@@ -519,6 +519,7 @@ impl InspectorPlugin {
                 self.collapse_all.to_base(),
                 self.expand_all.to_base(),
                 self.docs_button.to_base(),
+                self.inspector.to_base(),
             ],
             WidgetMessage::Visibility(visibility),
         );

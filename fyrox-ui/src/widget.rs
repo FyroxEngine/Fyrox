@@ -1676,7 +1676,7 @@ macro_rules! define_widget_deref {
 /// Widget builder creates [`Widget`] instances.
 pub struct WidgetBuilder {
     /// Name of the widget.
-    pub name: String,
+    pub name: ImmutableString,
     /// Width of the widget.
     pub width: f32,
     /// Height of the widget.
@@ -1962,8 +1962,8 @@ impl WidgetBuilder {
     }
 
     /// Sets the desired widget name.
-    pub fn with_name(mut self, name: &str) -> Self {
-        self.name = String::from(name);
+    pub fn with_name(mut self, name: impl Into<ImmutableString>) -> Self {
+        self.name = name.into();
         self
     }
 
@@ -2096,7 +2096,7 @@ impl WidgetBuilder {
     pub fn build(self, ctx: &BuildContext) -> Widget {
         Widget {
             handle: Default::default(),
-            name: self.name.into(),
+            name: self.name,
             desired_local_position: self.desired_position.into(),
             width: self.width.into(),
             height: self.height.into(),

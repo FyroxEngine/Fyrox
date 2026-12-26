@@ -22,20 +22,25 @@
 //! structure or enumeration recursively. It's primary usage is provide unified and simple way of introspection.
 //! See [`Inspector`] docs for more info and usage examples.
 
-use crate::clipboard::ClipboardContainer;
+use crate::grid::{Grid, GridMessage};
+use crate::thumb::ThumbMessage;
 use crate::{
-    BuildContext, Control, RcUiNodeHandle, Thickness, UiNode, UserInterface, VerticalAlignment,
+    BuildContext, Control, HorizontalAlignment, RcUiNodeHandle, Thickness, UiNode, UserInterface,
+    VerticalAlignment,
     border::BorderBuilder,
     brush::Brush,
     check_box::{CheckBox, CheckBoxBuilder},
+    clipboard::ClipboardContainer,
     core::{
         algebra::Vector2,
         err,
         log::Log,
+        ok_or_return,
         pool::{Handle, ObjectOrVariant},
         reflect::{self, CastError, Reflect, ReflectPathError, prelude::*},
         visitor::prelude::*,
     },
+    decorator::DecoratorBuilder,
     expander::{Expander, ExpanderBuilder, ExpanderMessage},
     formatted_text::WrapMode,
     grid::{Column, GridBuilder, Row},
@@ -44,17 +49,18 @@ use crate::{
         PropertyEditorMessageContext, PropertyEditorTranslationContext,
     },
     menu::{ContextMenuBuilder, MenuItem, MenuItemBuilder, MenuItemContent, MenuItemMessage},
-    message::{DeliveryMode, MessageData, MessageDirection, UiMessage},
+    message::{CursorIcon, DeliveryMode, MessageData, MessageDirection, UiMessage},
     popup::{Popup, PopupBuilder, PopupMessage},
     stack_panel::{StackPanel, StackPanelBuilder},
     style::{Style, StyledProperty, resource::StyleResourceExt},
     text::{Text, TextBuilder},
     text_box::TextBox,
+    thumb::{Thumb, ThumbBuilder},
     utils::{ArrowDirection, make_arrow, make_simple_tooltip},
     widget::{Widget, WidgetBuilder, WidgetMessage},
 };
 use copypasta::ClipboardProvider;
-use fyrox_core::ok_or_return;
+use fyrox_core::some_or_return;
 use fyrox_graph::{
     SceneGraph,
     constructor::{ConstructorProvider, GraphNodeConstructor},
@@ -67,6 +73,13 @@ use std::{
 };
 
 pub mod editors;
+
+pub const NAME_GRID_ID: &str = "FyroxNameGrid";
+pub const SPLITTER_WIDTH: f32 = 4.0;
+
+fn make_splitter_margin(name_column_width: f32) -> Thickness {
+    Thickness::left(name_column_width - SPLITTER_WIDTH)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HashMapAction {
@@ -619,6 +632,13 @@ impl Deref for InspectorEnvironmentContainer {
     }
 }
 
+#[derive(Clone, PartialEq, Debug, Reflect)]
+#[reflect(type_uuid = "d3339562-5452-4c01-9b37-b8fb1820e132")]
+struct DragContext {
+    position: Vector2<f32>,
+    initial_width: f32,
+}
+
 /// Inspector is a widget, that allows you to generate visual representation for internal fields an arbitrary
 /// structure or enumeration recursively. It's primary usage is provide unified and simple way of introspection.
 ///
@@ -706,6 +726,10 @@ impl Deref for InspectorEnvironmentContainer {
 )]
 pub struct Inspector {
     pub widget: Widget,
+    pub thumb: Handle<Thumb>,
+    #[reflect(hidden)]
+    #[visit(skip)]
+    drag_context: Option<DragContext>,
     #[reflect(hidden)]
     #[visit(skip)]
     pub context: InspectorContext,
@@ -979,6 +1003,54 @@ impl Inspector {
 
         None
     }
+
+    fn apply_name_column_width(&self, ui: &mut UserInterface, width: f32) {
+        if !self.context.is_root() {
+            return;
+        }
+        let sender = ui.sender();
+        for (handle, node) in ui.traverse_iter_mut(self.context.stack_panel) {
+            if let Some(grid) = node.cast::<Grid>()
+                && grid.name.as_str() == NAME_GRID_ID
+            {
+                Log::verify(
+                    sender.send(
+                        UiMessage::with_data(GridMessage::Column {
+                            index: 0,
+                            column: Column::strict(width),
+                        })
+                        .with_destination(handle.transmute())
+                        .with_direction(MessageDirection::ToWidget),
+                    ),
+                );
+            } else if let Some(inspector) = node.cast_mut::<Inspector>() {
+                inspector.context.name_column_width = width;
+            }
+        }
+        ui.send(
+            self.thumb,
+            WidgetMessage::Margin(make_splitter_margin(width)),
+        );
+    }
+
+    fn on_thumb_drag_started(&mut self, position: Vector2<f32>) {
+        self.drag_context = Some(DragContext {
+            position,
+            initial_width: self.context.name_column_width,
+        });
+    }
+
+    fn on_thumb_drag_delta(&mut self, ui: &mut UserInterface, offset: Vector2<f32>) {
+        let context = some_or_return!(self.drag_context.as_ref());
+        self.apply_name_column_width(ui, context.initial_width + offset.x)
+    }
+
+    fn on_thumb_drag_completed(&mut self, position: Vector2<f32>) {
+        if let Some(context) = self.drag_context.take() {
+            let delta = position - context.position;
+            self.context.name_column_width += delta.x;
+        }
+    }
 }
 
 /// Default margins for editor containers.
@@ -1115,6 +1187,7 @@ pub struct InspectorContext {
     /// [`crate::core::variable::InheritableVariable`] properties, primarily to hide "Revert" button
     /// when it does nothing (when there's no parent object).
     pub has_parent_object: bool,
+    pub layer_index: usize,
 }
 
 impl PartialEq for InspectorContext {
@@ -1142,6 +1215,7 @@ impl Default for InspectorContext {
             name_column_width: 150.0,
             hide_name_column: false,
             has_parent_object: false,
+            layer_index: 0,
         }
     }
 }
@@ -1260,6 +1334,7 @@ pub fn make_expander_container(
         } else {
             Column::strict(width)
         })
+        .with_expander_name(NAME_GRID_ID)
         .with_expanded(true)
         .with_header(header)
         .with_content(content)
@@ -1311,14 +1386,19 @@ fn make_simple_property_container(
         ctx[title].set_tooltip(tooltip);
     }
 
-    GridBuilder::new(WidgetBuilder::new().with_child(title).with_child(editor))
-        .add_row(Row::auto())
-        .add_columns(vec![
-            Column::strict(if hide_name_column { 0.0 } else { width }),
-            Column::stretch(),
-        ])
-        .build(ctx)
-        .to_base()
+    GridBuilder::new(
+        WidgetBuilder::new()
+            .with_name(NAME_GRID_ID)
+            .with_child(title)
+            .with_child(editor),
+    )
+    .add_row(Row::auto())
+    .add_columns(vec![
+        Column::strict(if hide_name_column { 0.0 } else { width }),
+        Column::stretch(),
+    ])
+    .build(ctx)
+    .to_base()
 }
 
 /// Filter function for determining which fields of an object should be included in an Inspector.
@@ -1615,6 +1695,7 @@ impl InspectorContext {
             name_column_width,
             hide_name_column,
             has_parent_object,
+            layer_index,
         }
     }
 
@@ -1727,6 +1808,10 @@ impl InspectorContext {
             .map(|e| e.property_editor)
             .unwrap_or_default()
     }
+
+    pub fn is_root(&self) -> bool {
+        self.layer_index == 0
+    }
 }
 
 impl Control for Inspector {
@@ -1746,7 +1831,9 @@ impl Control for Inspector {
                 InspectorMessage::Context(ctx) => {
                     // Remove previous content.
                     for child in self.children() {
-                        ui.send(*child, WidgetMessage::Remove);
+                        if *child != self.thumb {
+                            ui.send(*child, WidgetMessage::Remove);
+                        }
                     }
 
                     // Link new panel.
@@ -1755,6 +1842,14 @@ impl Control for Inspector {
                     self.context = ctx.clone();
 
                     ui.post(self.handle, InspectorMessage::ContextChanged);
+                    ui.send(
+                        self.thumb,
+                        WidgetMessage::Margin(make_splitter_margin(ctx.name_column_width)),
+                    );
+                    ui.send(
+                        self.thumb,
+                        WidgetMessage::Visibility(self.context.is_root()),
+                    );
                 }
                 InspectorMessage::PropertyContextMenuStatus {
                     can_clone,
@@ -1777,6 +1872,13 @@ impl Control for Inspector {
                 }
                 _ => (),
             }
+        } else if let Some(ThumbMessage::DragStarted { position }) = message.data_from(self.thumb) {
+            self.on_thumb_drag_started(*position);
+        } else if let Some(ThumbMessage::DragDelta { offset }) = message.data_from(self.thumb) {
+            self.on_thumb_drag_delta(ui, *offset);
+        } else if let Some(ThumbMessage::DragCompleted { position }) = message.data_from(self.thumb)
+        {
+            self.on_thumb_drag_completed(*position);
         }
 
         if let Some(PopupMessage::RelayedMessage(popup_message)) = message.data()
@@ -1882,12 +1984,39 @@ impl InspectorBuilder {
     }
 
     pub fn build(self, ctx: &mut BuildContext) -> Handle<Inspector> {
+        let thumb = if self.context.is_root() {
+            ThumbBuilder::new(
+                WidgetBuilder::new()
+                    .with_horizontal_alignment(HorizontalAlignment::Left)
+                    .with_margin(make_splitter_margin(self.context.name_column_width))
+                    .with_child(
+                        DecoratorBuilder::new(BorderBuilder::new(
+                            WidgetBuilder::new()
+                                .with_width(SPLITTER_WIDTH)
+                                .with_cursor(Some(CursorIcon::Grab))
+                                .with_foreground(ctx.style.property(Style::BRUSH_DARKER)),
+                        ))
+                        .with_pressable(false)
+                        .with_selected(false)
+                        .with_normal_brush(ctx.style.property(Style::BRUSH_DARK))
+                        .with_hover_brush(ctx.style.property(Style::BRUSH_DARKEST))
+                        .build(ctx),
+                    ),
+            )
+            .build(ctx)
+        } else {
+            Handle::NONE
+        };
+
         let canvas = Inspector {
             widget: self
                 .widget_builder
                 .with_preview_messages(true)
                 .with_child(self.context.stack_panel)
+                .with_child(thumb)
                 .build(ctx),
+            thumb,
+            drag_context: None,
             context: self.context,
         };
         ctx.add(canvas)
