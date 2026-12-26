@@ -408,14 +408,23 @@ pub fn array_as_u8_slice_mut<T: Sized + Pod>(v: &mut [T]) -> &'_ mut [u8] {
 }
 
 /// "Transmutes" array of any sized type to a slice of some other type.
+///
+/// # Panics
+///
+/// Panics if `U` is a zero-sized type or if `v.as_ptr()` is not properly aligned for `U`.
 pub fn transmute_slice<T: Sized, U: Sized>(v: &[T]) -> &'_ [U] {
-    // SAFETY: It is safe to reinterpret data to read it.
-    unsafe {
-        std::slice::from_raw_parts(
-            v.as_ptr() as *const U,
-            std::mem::size_of_val(v) / std::mem::size_of::<U>(),
-        )
-    }
+    assert!(
+        std::mem::size_of::<U>() > 0,
+        "cannot transmute slice to a zero-sized type"
+    );
+    let ptr = v.as_ptr() as *const U;
+    assert!(
+        ptr.is_aligned(),
+        "input slice pointer ({ptr:p}) is not aligned for target type (required alignment: {})",
+        std::mem::align_of::<U>()
+    );
+    // SAFETY: Alignment and non-zero element size are checked above.
+    unsafe { std::slice::from_raw_parts(ptr, std::mem::size_of_val(v) / std::mem::size_of::<U>()) }
 }
 
 /// "Transmutes" value of any sized type to a slice of bytes.
@@ -634,7 +643,7 @@ mod test {
         BiDirHashMap, append_extension, cmp_strings_case_insensitive, hash_combine,
         make_relative_path,
         reflect::prelude::*,
-        transmute_vec_as_bytes,
+        transmute_slice, transmute_vec_as_bytes,
         visitor::{Visit, Visitor},
     };
     use fxhash::FxHashMap;
@@ -866,5 +875,33 @@ mod test {
         let byte_vec = transmute_vec_as_bytes(vec.clone());
         let expected_length = vec.len() * size_of::<usize>();
         assert_eq!(byte_vec.len(), expected_length);
+    }
+
+    #[test]
+    fn test_transmute_slice_aligned() {
+        let aligned: [u32; 2] = [0x0403_0201, 0x0807_0605];
+        let bytes: &[u8] = transmute_slice(&aligned);
+        assert_eq!(bytes.len(), 8);
+        let round_trip: &[u32] = transmute_slice(bytes);
+        assert_eq!(round_trip, &aligned);
+
+        // Trailing bytes that do not form a full `U` are truncated.
+        let truncated: &[u32] = transmute_slice(&bytes[..5]);
+        assert_eq!(truncated, &[0x0403_0201]);
+    }
+
+    #[test]
+    #[should_panic(expected = "not aligned")]
+    fn test_transmute_slice_misaligned_panics() {
+        let aligned: [u32; 2] = [1, 2];
+        let bytes: &[u8] = transmute_slice(&aligned);
+        let _misaligned: &[u32] = transmute_slice(&bytes[1..]);
+    }
+
+    #[test]
+    #[should_panic(expected = "zero-sized")]
+    fn test_transmute_slice_zst_panics() {
+        let data = [1u8, 2, 3, 4];
+        let _: &[()] = transmute_slice(&data);
     }
 }
