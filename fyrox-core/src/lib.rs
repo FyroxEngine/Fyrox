@@ -434,14 +434,23 @@ pub fn value_as_u8_slice<T: Sized + Pod>(v: &T) -> &'_ [u8] {
 }
 
 /// Takes a vector of trivially-copyable values and turns it into a vector of bytes.
+///
+/// Reuses the existing allocation when `align_of::<T>() == 1`. Otherwise, copies the bytes into
+/// a new `Vec<u8>` so the allocation is deallocated with the same alignment it was allocated with.
 pub fn transmute_vec_as_bytes<T: Pod>(vec: Vec<T>) -> Vec<u8> {
-    unsafe {
+    if std::mem::align_of::<T>() == 1 {
         let mut vec = std::mem::ManuallyDrop::new(vec);
-        Vec::from_raw_parts(
-            vec.as_mut_ptr() as *mut u8,
-            vec.len() * std::mem::size_of::<T>(),
-            vec.capacity() * std::mem::size_of::<T>(),
-        )
+        // SAFETY: `align_of::<T>() == 1` matches `align_of::<u8>()`, so the allocation layout
+        // on deallocation is identical (`size = capacity * size_of::<T>()`, `align = 1`).
+        unsafe {
+            Vec::from_raw_parts(
+                vec.as_mut_ptr() as *mut u8,
+                vec.len() * std::mem::size_of::<T>(),
+                vec.capacity() * std::mem::size_of::<T>(),
+            )
+        }
+    } else {
+        array_as_u8_slice(&vec).to_vec()
     }
 }
 
@@ -875,6 +884,25 @@ mod test {
         let byte_vec = transmute_vec_as_bytes(vec.clone());
         let expected_length = vec.len() * size_of::<usize>();
         assert_eq!(byte_vec.len(), expected_length);
+    }
+
+    #[test]
+    fn test_transmute_vec_as_bytes_alignment() {
+        // Align > 1 with unused capacity (regression test for #940).
+        let empty: Vec<u16> = Vec::with_capacity(4);
+        assert!(transmute_vec_as_bytes(empty).is_empty());
+
+        let values: Vec<u16> = vec![0x0102, 0x0304];
+        let expected: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
+        let bytes = transmute_vec_as_bytes(values);
+        assert_eq!(bytes, expected);
+
+        // Align == 1 preserves zero-copy reuse of the allocation.
+        let unaligned: Vec<[u8; 3]> = vec![[1, 2, 3], [4, 5, 6]];
+        let ptr = unaligned.as_ptr() as *const u8;
+        let bytes = transmute_vec_as_bytes(unaligned);
+        assert_eq!(bytes.as_ptr(), ptr);
+        assert_eq!(bytes, vec![1, 2, 3, 4, 5, 6]);
     }
 
     #[test]
