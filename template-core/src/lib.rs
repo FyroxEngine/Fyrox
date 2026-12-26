@@ -437,7 +437,7 @@ fyroxed_base = {{ workspace = true }}
 
 [features]
 default = ["{name}", "fyroxed_base/default"]
-dylib = ["fyroxed_base/dylib_engine"]
+dylib = ["fyroxed_base/dylib_engine", "fyroxed_base/backend_opengl"]
 "#,
         ),
     )?;
@@ -942,4 +942,27 @@ pub fn upgrade_project(root_path: &Path, version: &str, local: bool) -> Result<(
         .map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_init_editor_dylib_enables_opengl_backend() {
+        let base_path =
+            std::env::temp_dir().join(format!("fyrox_template_test_{}", Uuid::new_v4()));
+        create_dir_all(&base_path).unwrap();
+
+        let result = init_editor(&base_path, "test_game");
+        let manifest = std::fs::read_to_string(base_path.join("editor/Cargo.toml")).unwrap();
+        let _ = remove_dir_all(&base_path);
+
+        result.unwrap();
+        let doc: DocumentMut = manifest.parse().unwrap();
+        let dylib_features = doc["features"]["dylib"].as_array().unwrap();
+        let features: Vec<&str> = dylib_features.iter().filter_map(|v| v.as_str()).collect();
+        assert!(features.contains(&"fyroxed_base/dylib_engine"));
+        assert!(features.contains(&"fyroxed_base/backend_opengl"));
+    }
 }
