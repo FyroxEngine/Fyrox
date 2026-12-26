@@ -135,7 +135,7 @@ pub trait ResourceData: Debug + Visit + Send + Reflect {
     /// into a bunch of formats, such as png, bmp, tga, jpg etc., but in the engine it is single
     /// Texture resource. In any case, produced file should be compatible with a respective resource
     /// loader.
-    fn save(&mut self, #[allow(unused_variables)] path: &Path) -> Result<(), Box<dyn Error>>;
+    fn save(&mut self, path: &Path) -> Result<(), Box<dyn Error>>;
 
     /// Returns `true` if the resource data can be saved to a file, `false` - otherwise. Not every
     /// resource type supports saving, for example there might be temporary resource type that is
