@@ -300,7 +300,7 @@ impl SettingsWindow {
             );
 
             let ctx = ui[self.inspector].context().clone();
-            if let Err(errs) = ctx.sync(SyncArgs::from_object(&**settings, ui)) {
+            if let Err(errs) = ctx.sync(SyncArgs::from_object(&**settings, self.inspector, ui)) {
                 for err in errs {
                     Log::err(err.to_string());
                 }

@@ -1213,7 +1213,9 @@ impl RagdollWizard {
                 self.preset.head = find_by_pattern(graph, "Head");
 
                 let ctx = ui[self.inspector].context().clone();
-                if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(&self.preset, ui)) {
+                if let Err(sync_errors) =
+                    ctx.sync(SyncArgs::from_object(&self.preset, self.inspector, ui))
+                {
                     for error in sync_errors {
                         err!("Failed to sync property. Reason: {error:?}")
                     }

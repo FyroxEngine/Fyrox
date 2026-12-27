@@ -130,7 +130,7 @@ impl ParameterPanel {
 
     pub fn sync_to_model(&mut self, ui: &mut UserInterface, parameters: &ParameterContainer) {
         let ctx = ui[self.inspector].context().clone();
-        if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(parameters, ui)) {
+        if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(parameters, self.inspector, ui)) {
             for error in sync_errors {
                 err!("Failed to sync property. Reason: {error:?}")
             }

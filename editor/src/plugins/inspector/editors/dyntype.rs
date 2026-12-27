@@ -373,7 +373,9 @@ impl PropertyEditorDefinition for DynTypePropertyEditorDefinition {
         } else {
             let inspector_ctx = ctx.ui[instance_ref.inspector].context().clone();
             if let Some(value) = value.value_ref() {
-                if let Err(e) = inspector_ctx.sync(SyncArgs::next_layer(value, ctx)) {
+                if let Err(e) =
+                    inspector_ctx.sync(SyncArgs::next_layer(value, instance_ref.inspector, ctx))
+                {
                     Err(InspectorError::Group(e))
                 } else {
                     Ok(None)

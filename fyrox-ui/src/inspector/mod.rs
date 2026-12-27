@@ -595,6 +595,8 @@ pub enum InspectorMessage {
     ExpandAll,
     /// Collapses all collapsible areas in the inspector and all descendants.
     CollapseAll,
+    SyncVisuals,
+    SyncVisualsInternal,
 }
 impl MessageData for InspectorMessage {}
 
@@ -959,10 +961,10 @@ impl Inspector {
                     err!("Nothing to paste!");
                 }
 
-                if pasted && let Ok(inspector) = ui.try_get(inspector) {
-                    let ctx = inspector.context.clone();
+                if pasted && let Ok(inspector_ref) = ui.try_get(inspector) {
+                    let ctx = inspector_ref.context.clone();
 
-                    if let Err(errs) = ctx.sync(SyncArgs::from_object(object, ui)) {
+                    if let Err(errs) = ctx.sync(SyncArgs::from_object(object, inspector, ui)) {
                         for err in errs {
                             Log::err(err.to_string());
                         }
@@ -1448,11 +1450,13 @@ pub struct SyncArgs<'a, 'b> {
     /// The path from which the syncing was started. Top-level call of [`InspectorContext::sync`]
     /// should leave parameter empty.
     pub base_path: String,
+    pub inspector: Handle<Inspector>,
 }
 
 impl<'a, 'b> SyncArgs<'a, 'b> {
     pub fn next_layer<'c, 'd>(
         object: &'a dyn Reflect,
+        inspector: Handle<Inspector>,
         ctx: PropertyEditorMessageContext<'c, 'a, 'd>,
     ) -> Self
     where
@@ -1466,10 +1470,15 @@ impl<'a, 'b> SyncArgs<'a, 'b> {
             generate_property_string_values: ctx.generate_property_string_values,
             filter: ctx.filter,
             base_path: ctx.base_path.clone(),
+            inspector,
         }
     }
 
-    pub fn from_object(object: &'a dyn Reflect, ui: &'b mut UserInterface) -> Self {
+    pub fn from_object(
+        object: &'a dyn Reflect,
+        inspector: Handle<Inspector>,
+        ui: &'b mut UserInterface,
+    ) -> Self {
         Self {
             object,
             ui,
@@ -1478,6 +1487,7 @@ impl<'a, 'b> SyncArgs<'a, 'b> {
             generate_property_string_values: true,
             filter: Default::default(),
             base_path: Default::default(),
+            inspector,
         }
     }
 }
@@ -1735,6 +1745,7 @@ impl InspectorContext {
             generate_property_string_values,
             filter,
             base_path,
+            inspector,
         } = args;
 
         if object_type_id(object) != self.object_type_id
@@ -1794,6 +1805,7 @@ impl InspectorContext {
             if ui.is_valid_handle(self.stack_panel) {
                 assign_tab_indices(self.stack_panel, ui);
             }
+            ui.send(inspector, InspectorMessage::SyncVisuals);
         }
 
         if sync_errors.is_empty() {
@@ -1861,11 +1873,17 @@ impl Control for Inspector {
                     ui.post(self.handle, InspectorMessage::ContextChanged);
                     ui.send(
                         self.thumb,
-                        WidgetMessage::Margin(make_splitter_margin(self.name_column_width)),
+                        WidgetMessage::Visibility(self.context.is_root()),
                     );
+                    ui.send(self.handle, InspectorMessage::SyncVisuals);
+                }
+                InspectorMessage::SyncVisuals => {
+                    ui.send(self.handle, InspectorMessage::SyncVisualsInternal);
+                }
+                InspectorMessage::SyncVisualsInternal => {
                     ui.send(
                         self.thumb,
-                        WidgetMessage::Visibility(self.context.is_root()),
+                        WidgetMessage::Margin(make_splitter_margin(self.name_column_width)),
                     );
                     self.apply_name_column_width(ui, self.name_column_width);
                 }

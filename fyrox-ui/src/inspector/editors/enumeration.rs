@@ -467,7 +467,9 @@ where
             )))
         } else {
             let inspector_ctx = ctx.ui[instance_ref.inspector].context().clone();
-            if let Err(e) = inspector_ctx.sync(SyncArgs::next_layer(value, ctx)) {
+            if let Err(e) =
+                inspector_ctx.sync(SyncArgs::next_layer(value, instance_ref.inspector, ctx))
+            {
                 Err(InspectorError::Group(e))
             } else {
                 Ok(None)

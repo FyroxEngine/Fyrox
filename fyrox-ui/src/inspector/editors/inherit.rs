@@ -68,7 +68,7 @@ impl MessageData for InheritablePropertyEditorMessage {}
 pub struct InheritablePropertyEditor {
     widget: Widget,
     revert: Handle<Button>,
-    inspector: Handle<UiNode>,
+    inspector: Handle<Inspector>,
 }
 
 define_widget_deref!(InheritablePropertyEditor);
@@ -96,7 +96,7 @@ impl Control for InheritablePropertyEditor {
 
 struct InheritablePropertyEditorBuilder {
     widget_builder: WidgetBuilder,
-    inspector: Handle<UiNode>,
+    inspector: Handle<Inspector>,
     container: Handle<UiNode>,
     modified: bool,
 }
@@ -111,8 +111,8 @@ impl InheritablePropertyEditorBuilder {
         }
     }
 
-    pub fn with_inner_editor(mut self, inner_editor: Handle<UiNode>) -> Self {
-        self.inspector = inner_editor;
+    pub fn with_inspector(mut self, inspector: Handle<Inspector>) -> Self {
+        self.inspector = inspector;
         self
     }
 
@@ -228,12 +228,11 @@ where
 
         let inspector = InspectorBuilder::new(WidgetBuilder::new())
             .with_context(inspector_context)
-            .build(ctx.build_context)
-            .to_base();
+            .build(ctx.build_context);
 
         let editor = InheritablePropertyEditorBuilder::new(WidgetBuilder::new())
-            .with_container(inspector)
-            .with_inner_editor(inspector)
+            .with_container(inspector.to_base())
+            .with_inspector(inspector)
             .with_modified(
                 ctx.has_parent_object
                     && ctx
@@ -287,10 +286,10 @@ where
 
         let mut error_group = Vec::new();
 
+        let inspector = instance.inspector;
         let inspector_context = ctx
             .ui
-            .node(instance.inspector)
-            .cast::<Inspector>()
+            .try_get(inspector)
             .expect("Must be Inspector!")
             .context()
             .clone();
@@ -302,6 +301,7 @@ where
             generate_property_string_values: ctx.generate_property_string_values,
             filter: ctx.filter,
             base_path: ctx.base_path.clone(),
+            inspector,
         }) {
             error_group.extend(e)
         }

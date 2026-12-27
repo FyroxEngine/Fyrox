@@ -415,7 +415,7 @@ impl InspectorPlugin {
         ui: &mut UserInterface,
     ) -> Result<(), Vec<InspectorError>> {
         let ctx = ui[self.inspector].context().clone();
-        ctx.sync(SyncArgs::from_object(obj, ui))
+        ctx.sync(SyncArgs::from_object(obj, self.inspector, ui))
     }
 
     fn change_context(

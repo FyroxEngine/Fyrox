@@ -151,7 +151,7 @@ impl BrushPanel {
 
     pub fn sync_to_model(&self, ui: &mut UserInterface, brush: &Brush) {
         let ctx = ui[self.inspector].context().clone();
-        if let Err(e) = ctx.sync(SyncArgs::from_object(brush, ui)) {
+        if let Err(e) = ctx.sync(SyncArgs::from_object(brush, self.inspector, ui)) {
             Log::writeln(
                 MessageKind::Error,
                 format!("Failed to sync BrushPanel's inspector. Reason: {e:?}"),

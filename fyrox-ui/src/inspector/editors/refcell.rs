@@ -137,7 +137,9 @@ where
             .expect("Must be Inspector!")
             .context()
             .clone();
-        if let Err(e) = inspector_context.sync(SyncArgs::next_layer(value, ctx)) {
+        if let Err(e) =
+            inspector_context.sync(SyncArgs::next_layer(value, ctx.instance.to_variant(), ctx))
+        {
             error_group.extend(e)
         }
 
