@@ -56,7 +56,6 @@ pub mod prelude {
 
 use crate::pool::PoolError;
 use crate::{
-    array_as_u8_slice_mut,
     io::{self},
     pool::{Handle, Pool},
     visitor::{
@@ -130,13 +129,25 @@ where
             if let Some(field) = visitor.find_field(name) {
                 match &field.kind {
                     FieldKind::BinaryBlob(data) => {
-                        let len = data.len() / size_of::<T>();
+                        let elem_size = size_of::<T>();
+                        if elem_size == 0 {
+                            return Err(VisitError::User(format!(
+                                "cannot read binary blob {name:?} into a zero-sized type"
+                            )));
+                        }
+                        if !data.len().is_multiple_of(elem_size) {
+                            return Err(VisitError::User(format!(
+                                "binary blob {name:?} byte length ({}) is not a multiple of element size ({elem_size})",
+                                data.len()
+                            )));
+                        }
+                        let len = data.len() / elem_size;
                         let mut vec = Vec::<T>::with_capacity(len);
 
                         unsafe {
                             std::ptr::copy_nonoverlapping(
                                 data.as_ptr(),
-                                array_as_u8_slice_mut(&mut vec).as_mut_ptr(),
+                                vec.as_mut_ptr() as *mut u8,
                                 data.len(),
                             );
 
@@ -1133,5 +1144,82 @@ mod test {
             objects.visit("Objects", &mut visitor).unwrap();
             assert_eq!(objects, expected_objects);
         }
+    }
+
+    #[test]
+    fn binary_blob_round_trip_and_empty() {
+        let mut visitor = Visitor::new();
+        let mut data: Vec<u32> = vec![1, 2, 0xDEAD_BEEF];
+        let mut empty: Vec<u32> = Vec::new();
+        BinaryBlob { vec: &mut data }
+            .visit("Data", &mut visitor)
+            .unwrap();
+        BinaryBlob { vec: &mut empty }
+            .visit("Empty", &mut visitor)
+            .unwrap();
+
+        let bytes = visitor.save_binary_to_vec().unwrap();
+        let mut reader = Visitor::load_from_memory(&bytes).unwrap();
+
+        let mut loaded: Vec<u32> = Vec::new();
+        BinaryBlob { vec: &mut loaded }
+            .visit("Data", &mut reader)
+            .unwrap();
+        assert_eq!(loaded, data);
+
+        let mut loaded_empty: Vec<u32> = vec![42];
+        BinaryBlob {
+            vec: &mut loaded_empty,
+        }
+        .visit("Empty", &mut reader)
+        .unwrap();
+        assert!(loaded_empty.is_empty());
+    }
+
+    #[test]
+    fn binary_blob_rejects_mismatched_byte_length() {
+        let mut visitor = Visitor::new();
+        let mut bytes: Vec<u8> = vec![1, 2, 3, 4, 5, 6];
+        BinaryBlob { vec: &mut bytes }
+            .visit("Data", &mut visitor)
+            .unwrap();
+
+        let encoded = visitor.save_binary_to_vec().unwrap();
+        let mut reader = Visitor::load_from_memory(&encoded).unwrap();
+
+        let mut target: Vec<u32> = Vec::new();
+        let err = BinaryBlob { vec: &mut target }
+            .visit("Data", &mut reader)
+            .unwrap_err();
+        assert!(
+            matches!(err, VisitError::User(_)),
+            "expected VisitError::User, got {err:?}"
+        );
+        assert!(target.is_empty());
+    }
+
+    #[test]
+    fn binary_blob_rejects_zero_sized_type() {
+        #[derive(Copy, Clone, Default, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+        #[repr(C)]
+        struct Empty;
+
+        let mut visitor = Visitor::new();
+        let mut bytes: Vec<u8> = vec![1, 2, 3, 4];
+        BinaryBlob { vec: &mut bytes }
+            .visit("Data", &mut visitor)
+            .unwrap();
+
+        let encoded = visitor.save_binary_to_vec().unwrap();
+        let mut reader = Visitor::load_from_memory(&encoded).unwrap();
+
+        let mut target: Vec<Empty> = Vec::new();
+        let err = BinaryBlob { vec: &mut target }
+            .visit("Data", &mut reader)
+            .unwrap_err();
+        assert!(
+            matches!(err, VisitError::User(_)),
+            "expected VisitError::User, got {err:?}"
+        );
     }
 }
