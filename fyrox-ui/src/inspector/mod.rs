@@ -962,15 +962,7 @@ impl Inspector {
                 if pasted && let Ok(inspector) = ui.try_get(inspector) {
                     let ctx = inspector.context.clone();
 
-                    if let Err(errs) = ctx.sync(
-                        object,
-                        ui,
-                        object,
-                        0,
-                        true,
-                        Default::default(),
-                        Default::default(),
-                    ) {
+                    if let Err(errs) = ctx.sync(SyncArgs::from_object(object, ui)) {
                         for err in errs {
                             Log::err(err.to_string());
                         }
@@ -1436,6 +1428,60 @@ fn assign_tab_indices(container: Handle<impl ObjectOrVariant<UiNode>>, ui: &mut 
     }
 }
 
+pub struct SyncArgs<'a, 'b> {
+    /// The object to take the property values from.
+    pub object: &'a dyn Reflect,
+    /// The UserInterface to include in the [PropertyEditorMessageContext].
+    pub ui: &'b mut UserInterface,
+    /// The root object from which syncing was started. Typically, it is the same as `object`
+    /// in the top-level call of [`InspectorContext::sync`], but any descendant [`Inspector`]
+    /// (for compound properties) will have different `object` pointing to only a portion
+    /// of the data.
+    pub root_object: &'a dyn Reflect,
+    /// The depth of the nesting of this inspector.
+    pub layer_index: usize,
+    /// if any editors within this inspector contain inner inspectors, should those inspectors
+    /// generate strings for their properties?
+    pub generate_property_string_values: bool,
+    /// Filter function for the fields of `object` and for any inspectors within the editors of this inspector.
+    pub filter: PropertyFilter,
+    /// The path from which the syncing was started. Top-level call of [`InspectorContext::sync`]
+    /// should leave parameter empty.
+    pub base_path: String,
+}
+
+impl<'a, 'b> SyncArgs<'a, 'b> {
+    pub fn next_layer<'c, 'd>(
+        object: &'a dyn Reflect,
+        ctx: PropertyEditorMessageContext<'c, 'a, 'd>,
+    ) -> Self
+    where
+        'a: 'b,
+    {
+        Self {
+            object,
+            ui: ctx.ui,
+            root_object: ctx.root_object,
+            layer_index: ctx.layer_index + 1,
+            generate_property_string_values: ctx.generate_property_string_values,
+            filter: ctx.filter,
+            base_path: ctx.base_path.clone(),
+        }
+    }
+
+    pub fn from_object(object: &'a dyn Reflect, ui: &'b mut UserInterface) -> Self {
+        Self {
+            object,
+            ui,
+            root_object: object,
+            layer_index: 0,
+            generate_property_string_values: true,
+            filter: Default::default(),
+            base_path: Default::default(),
+        }
+    }
+}
+
 pub struct InspectorContextArgs<'a, 'b, 'c> {
     /// Must be equal to `object` when `layer_index==0`.
     pub root_object: &'a dyn Reflect,
@@ -1680,22 +1726,17 @@ impl InspectorContext {
     /// We will iterate through the fields and find the appropriate [PropertyEditorDefinition](editors::PropertyEditorDefinition)
     /// for each field. We call [create_message](editors::PropertyEditorDefinition::create_message) to get each property editor
     /// definition to generate the appropriate message to get the editor widget to update itself.
-    /// * object: The object to take the property values from.
-    /// * ui: The UserInterface to include in the [PropertyEditorMessageContext].
-    /// * layer_index: The depth of the nesting of this inspector.
-    /// * generator_property_string_values: if any editors within this inspector contain inner inspectors, should those inspectors
-    /// generate strings for their properties?
-    /// * filter: filter function for the fields of `object` and for any inspectors within the editors of this inspector.
-    pub fn sync(
-        &self,
-        object: &dyn Reflect,
-        ui: &mut UserInterface,
-        root_object: &dyn Reflect,
-        layer_index: usize,
-        generate_property_string_values: bool,
-        filter: PropertyFilter,
-        base_path: String,
-    ) -> Result<(), Vec<InspectorError>> {
+    pub fn sync(&self, args: SyncArgs) -> Result<(), Vec<InspectorError>> {
+        let SyncArgs {
+            object,
+            ui,
+            root_object,
+            layer_index,
+            generate_property_string_values,
+            filter,
+            base_path,
+        } = args;
+
         if object_type_id(object) != self.object_type_id
             || fat_ptr_to_addr(object) != self.object_id
         {

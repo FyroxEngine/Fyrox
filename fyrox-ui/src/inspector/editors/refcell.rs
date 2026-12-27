@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::inspector::SyncArgs;
 use crate::{
     UiNode,
     core::{PhantomDataSendSync, pool::Handle, reflect::prelude::*},
@@ -136,15 +137,7 @@ where
             .expect("Must be Inspector!")
             .context()
             .clone();
-        if let Err(e) = inspector_context.sync(
-            value,
-            ctx.ui,
-            ctx.root_object,
-            ctx.layer_index + 1,
-            ctx.generate_property_string_values,
-            ctx.filter,
-            ctx.base_path.clone(),
-        ) {
+        if let Err(e) = inspector_context.sync(SyncArgs::next_layer(value, ctx)) {
             error_group.extend(e)
         }
 

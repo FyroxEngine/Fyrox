@@ -26,7 +26,7 @@ use fyrox::gui::inspector::editors::PropertyEditorDefinitionContainer;
 use fyrox::gui::inspector::editors::enumeration::EnumPropertyEditorDefinition;
 use fyrox::gui::inspector::{
     Inspector, InspectorBuilder, InspectorContext, InspectorContextArgs, InspectorMessage,
-    PropertyAction,
+    PropertyAction, SyncArgs,
 };
 use fyrox::gui::message::UiMessage;
 use fyrox::gui::widget::{WidgetBuilder, WidgetMessage};
@@ -151,15 +151,7 @@ impl BrushPanel {
 
     pub fn sync_to_model(&self, ui: &mut UserInterface, brush: &Brush) {
         let ctx = ui[self.inspector].context().clone();
-        if let Err(e) = ctx.sync(
-            brush,
-            ui,
-            brush,
-            0,
-            true,
-            Default::default(),
-            Default::default(),
-        ) {
+        if let Err(e) = ctx.sync(SyncArgs::from_object(brush, ui)) {
             Log::writeln(
                 MessageKind::Error,
                 format!("Failed to sync BrushPanel's inspector. Reason: {e:?}"),

@@ -76,6 +76,7 @@ use crate::{
     ui_scene::UiScene,
     utils::window_content,
 };
+use fyrox::gui::inspector::SyncArgs;
 use std::{any::Any, sync::Arc, sync::mpsc::Sender};
 
 pub mod editors;
@@ -414,15 +415,7 @@ impl InspectorPlugin {
         ui: &mut UserInterface,
     ) -> Result<(), Vec<InspectorError>> {
         let ctx = ui[self.inspector].context().clone();
-        ctx.sync(
-            obj,
-            ui,
-            obj,
-            0,
-            true,
-            Default::default(),
-            Default::default(),
-        )
+        ctx.sync(SyncArgs::from_object(obj, ui))
     }
 
     fn change_context(

@@ -50,7 +50,7 @@ use crate::{
 };
 use fyrox::core::err;
 use fyrox::gui::Thickness;
-use fyrox::gui::inspector::Inspector;
+use fyrox::gui::inspector::{Inspector, SyncArgs};
 use fyrox::gui::window::Window;
 use std::sync::Arc;
 
@@ -130,15 +130,7 @@ impl ParameterPanel {
 
     pub fn sync_to_model(&mut self, ui: &mut UserInterface, parameters: &ParameterContainer) {
         let ctx = ui[self.inspector].context().clone();
-        if let Err(sync_errors) = ctx.sync(
-            parameters,
-            ui,
-            parameters,
-            0,
-            true,
-            Default::default(),
-            Default::default(),
-        ) {
+        if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(parameters, ui)) {
             for error in sync_errors {
                 err!("Failed to sync property. Reason: {error:?}")
             }

@@ -22,7 +22,7 @@
 //!  adds a special "revert" button that is used to revert value to its parent's value.
 
 use crate::brush::Brush;
-use crate::inspector::make_expander_container;
+use crate::inspector::{SyncArgs, make_expander_container};
 use crate::{
     BuildContext, Control, MessageDirection, Thickness, UiNode, UserInterface, VerticalAlignment,
     Widget, WidgetMessage,
@@ -294,15 +294,15 @@ where
             .expect("Must be Inspector!")
             .context()
             .clone();
-        if let Err(e) = inspector_context.sync(
-            value,
-            ctx.ui,
-            ctx.root_object,
-            0,
-            ctx.generate_property_string_values,
-            ctx.filter,
-            ctx.base_path.clone(),
-        ) {
+        if let Err(e) = inspector_context.sync(SyncArgs {
+            object: value,
+            ui: ctx.ui,
+            root_object: ctx.root_object,
+            layer_index: 0,
+            generate_property_string_values: ctx.generate_property_string_values,
+            filter: ctx.filter,
+            base_path: ctx.base_path.clone(),
+        }) {
             error_group.extend(e)
         }
 

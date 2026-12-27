@@ -20,6 +20,7 @@
 
 use directories::ProjectDirs;
 use fyrox::core::futures::executor::block_on;
+use fyrox::gui::inspector::SyncArgs;
 use fyrox::{
     core::{log::Log, pool::Handle, reflect::prelude::*, visitor::prelude::*},
     fxhash::FxHashSet,
@@ -299,15 +300,7 @@ impl SettingsWindow {
             );
 
             let ctx = ui[self.inspector].context().clone();
-            if let Err(errs) = ctx.sync(
-                &**settings,
-                ui,
-                &**settings,
-                0,
-                true,
-                Default::default(),
-                Default::default(),
-            ) {
+            if let Err(errs) = ctx.sync(SyncArgs::from_object(&**settings, ui)) {
                 for err in errs {
                     Log::err(err.to_string());
                 }

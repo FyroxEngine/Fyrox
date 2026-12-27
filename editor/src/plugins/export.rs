@@ -66,6 +66,7 @@ use crate::{
 };
 use fyrox::core::err;
 use fyrox::engine::ApplicationLoopController;
+use fyrox::gui::inspector::SyncArgs;
 use fyrox_build_tools::export::{BuildResult, ExportOptions};
 use std::sync::{Arc, atomic::AtomicBool, mpsc, mpsc::Receiver};
 use strum::VariantNames;
@@ -470,15 +471,7 @@ impl ExportWindow {
     pub fn sync_to_model(&self, ui: &mut UserInterface) {
         if let Ok(inspector) = ui.try_get(self.inspector) {
             let ctx = inspector.context().clone();
-            if let Err(sync_errors) = ctx.sync(
-                &self.export_options,
-                ui,
-                &self.export_options,
-                0,
-                true,
-                Default::default(),
-                Default::default(),
-            ) {
+            if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(&self.export_options, ui)) {
                 for error in sync_errors {
                     err!("Failed to sync property. Reason: {error:?}")
                 }

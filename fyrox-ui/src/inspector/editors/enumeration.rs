@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::inspector::InspectorEnvironmentContainer;
+use crate::inspector::{InspectorEnvironmentContainer, SyncArgs};
 use crate::{
     BuildContext, Control, Thickness, UiNode, UserInterface,
     core::{pool::Handle, reflect::prelude::*, visitor::prelude::*},
@@ -466,17 +466,8 @@ where
                 InspectorMessage::Context(context),
             )))
         } else {
-            let layer_index = ctx.layer_index;
             let inspector_ctx = ctx.ui[instance_ref.inspector].context().clone();
-            if let Err(e) = inspector_ctx.sync(
-                value,
-                ctx.ui,
-                ctx.root_object,
-                layer_index + 1,
-                ctx.generate_property_string_values,
-                ctx.filter,
-                ctx.base_path.clone(),
-            ) {
+            if let Err(e) = inspector_ctx.sync(SyncArgs::next_layer(value, ctx)) {
                 Err(InspectorError::Group(e))
             } else {
                 Ok(None)

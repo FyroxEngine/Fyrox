@@ -70,6 +70,7 @@ use crate::{
 use fyrox::core::err;
 use fyrox::gui::button::Button;
 use fyrox::gui::clipboard::ClipboardContainer;
+use fyrox::gui::inspector::SyncArgs;
 use fyrox::gui::menu::MenuItem;
 use fyrox::gui::window::Window;
 use fyrox::scene::joint::Joint;
@@ -1212,15 +1213,7 @@ impl RagdollWizard {
                 self.preset.head = find_by_pattern(graph, "Head");
 
                 let ctx = ui[self.inspector].context().clone();
-                if let Err(sync_errors) = ctx.sync(
-                    &self.preset,
-                    ui,
-                    &self.preset,
-                    0,
-                    true,
-                    Default::default(),
-                    Default::default(),
-                ) {
+                if let Err(sync_errors) = ctx.sync(SyncArgs::from_object(&self.preset, ui)) {
                     for error in sync_errors {
                         err!("Failed to sync property. Reason: {error:?}")
                     }

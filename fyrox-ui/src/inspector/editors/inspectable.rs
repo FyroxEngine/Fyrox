@@ -20,7 +20,7 @@
 
 //! A general-purpose property editor definition that creates
 //! a nested inspector within an [Expander](crate::expander::Expander) widget.
-use crate::inspector::InspectorContextArgs;
+use crate::inspector::{InspectorContextArgs, SyncArgs};
 use crate::{
     UiNode,
     core::reflect::prelude::*,
@@ -142,18 +142,9 @@ where
             .expect("Must be Inspector!")
             .context()
             .clone();
-        if let Err(e) = inspector_context.sync(
-            value,
-            ctx.ui,
-            ctx.root_object,
-            ctx.layer_index + 1,
-            ctx.generate_property_string_values,
-            ctx.filter,
-            ctx.base_path.clone(),
-        ) {
+        if let Err(e) = inspector_context.sync(SyncArgs::next_layer(value, ctx)) {
             error_group.extend(e)
         }
-
         if error_group.is_empty() {
             Ok(None)
         } else {
