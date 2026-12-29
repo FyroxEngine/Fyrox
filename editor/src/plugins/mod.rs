@@ -34,6 +34,7 @@ pub mod navmesh;
 pub mod particle_system;
 pub mod probe;
 pub mod ragdoll;
+pub mod script;
 pub mod settings;
 pub mod stats;
 pub mod terrain;

@@ -281,6 +281,7 @@ pub struct SceneViewer {
     debug_switches: Handle<DropdownList>,
     grid_snap_menu: GridSnappingMenu,
     scene_item_menu: SceneItemMenu,
+    toolbar: Handle<StackPanel>,
 }
 
 impl SceneViewer {
@@ -353,116 +354,104 @@ impl SceneViewer {
         useful for hot reloading - change the source code and then press this button. The new version \
         of the game DLL will be built and automagically loaded by the editor and the running game.";
 
+        let toolbar = StackPanelBuilder::new(
+            WidgetBuilder::new()
+                .with_height(27.0)
+                .with_horizontal_alignment(HorizontalAlignment::Right)
+                .with_child({
+                    build_profile = DropdownListBuilder::new(
+                        WidgetBuilder::new()
+                            .with_tooltip(make_simple_tooltip(
+                                ctx,
+                                "Current Build Profile\nYou can configure \
+                                            build profiles in editor settings.",
+                            ))
+                            .with_margin(Thickness::uniform(1.0)),
+                    )
+                    .with_items(
+                        settings
+                            .build
+                            .profiles
+                            .iter()
+                            .map(|p| make_dropdown_list_option(ctx, &p.name))
+                            .collect::<Vec<_>>(),
+                    )
+                    .with_close_on_selection(true)
+                    .with_selected(settings.build.selected_profile)
+                    .build(ctx);
+                    build_profile
+                })
+                .with_child({
+                    play = ButtonBuilder::new(
+                        WidgetBuilder::new()
+                            .with_margin(Thickness::uniform(1.0))
+                            .with_width(26.0)
+                            .with_tooltip(make_simple_tooltip(ctx, "Play")),
+                    )
+                    .with_content(
+                        ImageBuilder::new(
+                            WidgetBuilder::new()
+                                .with_width(16.0)
+                                .with_height(16.0)
+                                .with_margin(Thickness::uniform(4.0))
+                                .with_background(Brush::Solid(Color::opaque(0, 200, 0)).into()),
+                        )
+                        .with_opt_texture(load_image!("../../resources/play.png").into())
+                        .build(ctx),
+                    )
+                    .build(ctx);
+                    play
+                })
+                .with_child({
+                    build = ButtonBuilder::new(
+                        WidgetBuilder::new()
+                            .with_margin(Thickness::uniform(1.0))
+                            .with_width(26.0)
+                            .with_tooltip(make_simple_tooltip(ctx, build_tooltip)),
+                    )
+                    .with_content(
+                        ImageBuilder::new(
+                            WidgetBuilder::new()
+                                .with_width(16.0)
+                                .with_height(16.0)
+                                .with_margin(Thickness::uniform(4.0))
+                                .with_background(Brush::Solid(Color::opaque(0, 200, 0)).into()),
+                        )
+                        .with_opt_texture(load_image!("../../resources/hammer.png").into())
+                        .build(ctx),
+                    )
+                    .build(ctx);
+                    build
+                })
+                .with_child({
+                    stop = ButtonBuilder::new(
+                        WidgetBuilder::new()
+                            .with_enabled(false)
+                            .with_margin(Thickness::uniform(1.0))
+                            .with_width(26.0),
+                    )
+                    .with_content(
+                        ImageBuilder::new(
+                            WidgetBuilder::new()
+                                .with_width(16.0)
+                                .with_height(16.0)
+                                .with_margin(Thickness::uniform(4.0))
+                                .with_background(Brush::Solid(Color::opaque(200, 0, 0)).into()),
+                        )
+                        .with_opt_texture(load_image!("../../resources/stop.png").into())
+                        .build(ctx),
+                    )
+                    .build(ctx);
+                    stop
+                }),
+        )
+        .with_orientation(Orientation::Horizontal)
+        .build(ctx);
+
         let top_ribbon = GridBuilder::new(
             WidgetBuilder::new()
                 .with_child(interaction_mode_panel)
-                .with_child({
-                    StackPanelBuilder::new(
-                        WidgetBuilder::new()
-                            .with_height(27.0)
-                            .with_horizontal_alignment(HorizontalAlignment::Right)
-                            .with_child({
-                                build_profile = DropdownListBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_tooltip(make_simple_tooltip(
-                                            ctx,
-                                            "Current Build Profile\nYou can configure \
-                                            build profiles in editor settings.",
-                                        ))
-                                        .with_margin(Thickness::uniform(1.0)),
-                                )
-                                .with_items(
-                                    settings
-                                        .build
-                                        .profiles
-                                        .iter()
-                                        .map(|p| make_dropdown_list_option(ctx, &p.name))
-                                        .collect::<Vec<_>>(),
-                                )
-                                .with_close_on_selection(true)
-                                .with_selected(settings.build.selected_profile)
-                                .build(ctx);
-                                build_profile
-                            })
-                            .with_child({
-                                play = ButtonBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_margin(Thickness::uniform(1.0))
-                                        .with_width(26.0)
-                                        .with_tooltip(make_simple_tooltip(ctx, "Play")),
-                                )
-                                .with_content(
-                                    ImageBuilder::new(
-                                        WidgetBuilder::new()
-                                            .with_width(16.0)
-                                            .with_height(16.0)
-                                            .with_margin(Thickness::uniform(4.0))
-                                            .with_background(
-                                                Brush::Solid(Color::opaque(0, 200, 0)).into(),
-                                            ),
-                                    )
-                                    .with_opt_texture(
-                                        load_image!("../../resources/play.png").into(),
-                                    )
-                                    .build(ctx),
-                                )
-                                .build(ctx);
-                                play
-                            })
-                            .with_child({
-                                build = ButtonBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_margin(Thickness::uniform(1.0))
-                                        .with_width(26.0)
-                                        .with_tooltip(make_simple_tooltip(ctx, build_tooltip)),
-                                )
-                                .with_content(
-                                    ImageBuilder::new(
-                                        WidgetBuilder::new()
-                                            .with_width(16.0)
-                                            .with_height(16.0)
-                                            .with_margin(Thickness::uniform(4.0))
-                                            .with_background(
-                                                Brush::Solid(Color::opaque(0, 200, 0)).into(),
-                                            ),
-                                    )
-                                    .with_opt_texture(
-                                        load_image!("../../resources/hammer.png").into(),
-                                    )
-                                    .build(ctx),
-                                )
-                                .build(ctx);
-                                build
-                            })
-                            .with_child({
-                                stop = ButtonBuilder::new(
-                                    WidgetBuilder::new()
-                                        .with_enabled(false)
-                                        .with_margin(Thickness::uniform(1.0))
-                                        .with_width(26.0),
-                                )
-                                .with_content(
-                                    ImageBuilder::new(
-                                        WidgetBuilder::new()
-                                            .with_width(16.0)
-                                            .with_height(16.0)
-                                            .with_margin(Thickness::uniform(4.0))
-                                            .with_background(
-                                                Brush::Solid(Color::opaque(200, 0, 0)).into(),
-                                            ),
-                                    )
-                                    .with_opt_texture(
-                                        load_image!("../../resources/stop.png").into(),
-                                    )
-                                    .build(ctx),
-                                )
-                                .build(ctx);
-                                stop
-                            }),
-                    )
-                    .with_orientation(Orientation::Horizontal)
-                    .build(ctx)
-                })
+                .with_child(toolbar)
                 .with_child(contextual_actions),
         )
         .add_column(Column::stretch())
@@ -595,6 +584,7 @@ impl SceneViewer {
             grid_snap_menu,
             build,
             scene_item_menu,
+            toolbar,
         }
     }
 }
@@ -610,6 +600,10 @@ impl SceneViewer {
 
     pub fn selection_frame(&self) -> Handle<Border> {
         self.selection_frame
+    }
+
+    pub fn toolbar(&self) -> Handle<StackPanel> {
+        self.toolbar
     }
 
     pub fn handle_message(&mut self, message: &Message, engine: &mut Engine) {

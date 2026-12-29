@@ -54,6 +54,7 @@ pub mod world;
 
 pub use fyrox;
 
+use crate::plugins::script::ScriptPlugin;
 use crate::settings::windows::WindowsSettings;
 use crate::world::SelectionSyncMode;
 use crate::{
@@ -534,7 +535,8 @@ impl Editor {
             .with(DocPlugin::default())
             .with(NavmeshPlugin::default())
             .with(AudioPlugin::default())
-            .with(TerrainPlugin::default());
+            .with(TerrainPlugin::default())
+            .with(ScriptPlugin::default());
 
         for plugin in plugins.0.iter_mut().filter_map(|c| c.as_mut()) {
             plugin.on_register(&dyn_type_constructors);

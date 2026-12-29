@@ -33,6 +33,8 @@ use std::{
 use toml_edit::{DocumentMut, table, value};
 use uuid::Uuid;
 
+pub const SCRIPT_DIR: &str = "game/src/";
+pub const SCRIPT_EXTENSION: &str = "rs";
 pub static CURRENT_ENGINE_VERSION: &str = include_str!("../engine.version");
 pub static CURRENT_EDITOR_VERSION: &str = include_str!("../editor.version");
 pub static CURRENT_SCRIPTS_VERSION: &str = include_str!("../scripts.version");
@@ -74,17 +76,17 @@ impl Display for NameError {
         match self {
             Self::CargoReserved(name) => write!(
                 f,
-                "The project name cannot be `{name}` due to cargo's reserved keywords"
+                "The name cannot be `{name}` due to cargo's reserved keywords"
             ),
-            Self::StartsWithNumber => write!(f, "The project name cannot start with a number"),
+            Self::StartsWithNumber => write!(f, "The name cannot start with a number"),
             Self::InvalidCharacter(ch) => write!(
                 f,
-                "The project name cannot contain {ch} \
+                "The name cannot contain {ch} \
             characters! It can start from most letters or '_' symbol and the rest of the name \
             must be letters, '-', '_', numbers."
             ),
             NameError::Empty => {
-                write!(f, "The project name cannot be empty!")
+                write!(f, "The name cannot be empty!")
             }
         }
     }
@@ -691,15 +693,24 @@ fn init_data(base_path: &Path, style: &str) -> Result<(), String> {
 }
 
 pub fn init_script(root_path: &Path, raw_name: &str) -> Result<(), String> {
-    let mut base_path = root_path.join("game/src/");
+    let name = check_name(raw_name);
+    let name = match name {
+        Ok(s) => convert_name(s),
+        Err(name_error) => {
+            println!("{name_error}");
+            return Err(name_error.to_string());
+        }
+    };
+
+    let mut base_path = root_path.join(SCRIPT_DIR);
     if !base_path.exists() {
         eprintln!("game/src directory does not exists! Fallback to root directory...");
         base_path = root_path.to_path_buf();
     }
 
-    let script_file_stem = raw_name.to_case(Case::Snake);
-    let script_name = raw_name.to_case(Case::UpperCamel);
-    let file_name = base_path.join(script_file_stem.clone() + ".rs");
+    let script_file_stem = name.to_case(Case::Snake);
+    let script_name = name.to_case(Case::UpperCamel);
+    let file_name = base_path.join(script_file_stem.clone() + "." + SCRIPT_EXTENSION);
 
     if file_name.exists() {
         return Err(format!("Script {script_name} already exists!"));
