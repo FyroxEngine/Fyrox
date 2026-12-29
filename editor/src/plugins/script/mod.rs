@@ -134,11 +134,21 @@ impl ScriptWizard {
         .with_text("MyScript")
         .build(ctx);
 
+        let note_text = TextBuilder::new(WidgetBuilder::new().with_margin(Thickness::uniform(2.0)))
+            .with_text(
+                "This wizard will create a separate module (.rs file) in the root \
+            of the source folder of your game project. IMPORTANT: You must manually register the \
+            module in your project and recompile the editor (or rebuild the game only in \
+            hot-reload mode).",
+            )
+            .with_wrap(WrapMode::Word)
+            .build(ctx);
+
         let create = make_button("Create", 100.0, 22.0, 0, 0, 0, None, ctx);
         let cancel = make_button("Cancel", 100.0, 22.0, 0, 0, 0, None, ctx);
         let buttons = StackPanelBuilder::new(
             WidgetBuilder::new()
-                .on_row(2)
+                .on_row(3)
                 .with_horizontal_alignment(HorizontalAlignment::Right)
                 .with_vertical_alignment(VerticalAlignment::Bottom)
                 .with_child(create)
@@ -158,7 +168,7 @@ impl ScriptWizard {
 
         let grid = GridBuilder::new(
             WidgetBuilder::new()
-                .on_row(0)
+                .on_row(1)
                 .with_child(make_text("Name", 0, ctx))
                 .with_child(name_field)
                 .with_child(make_text("Script Path", 1, ctx))
@@ -173,7 +183,7 @@ impl ScriptWizard {
 
         let validation_text = TextBuilder::new(
             WidgetBuilder::new()
-                .on_row(1)
+                .on_row(2)
                 .with_foreground(ctx.style.property(style::Style::BRUSH_ERROR)),
         )
         .with_font_size(12.0.into())
@@ -182,17 +192,19 @@ impl ScriptWizard {
 
         let outer_grid = GridBuilder::new(
             WidgetBuilder::new()
+                .with_child(note_text)
                 .with_child(grid)
                 .with_child(validation_text)
                 .with_child(buttons),
         )
         .add_row(Row::auto())
         .add_row(Row::auto())
+        .add_row(Row::auto())
         .add_row(Row::stretch())
         .add_column(Column::stretch())
         .build(ctx);
 
-        let window = WindowBuilder::new(WidgetBuilder::new().with_width(450.0).with_height(120.0))
+        let window = WindowBuilder::new(WidgetBuilder::new().with_width(450.0).with_height(170.0))
             .with_content(outer_grid)
             .open(false)
             .with_title(WindowTitle::text("Script Wizard"))
