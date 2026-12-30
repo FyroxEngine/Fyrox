@@ -182,8 +182,10 @@ fn create_quad_plane(
 impl MoveGizmo {
     pub fn new(game_scene: &GameScene, engine: &mut Engine) -> Self {
         let scene = &mut engine.scenes[game_scene.scene];
-        let graph = &mut scene.graph;
+        Self::new_in_graph(game_scene.editor_objects_root, &mut scene.graph)
+    }
 
+    pub(crate) fn new_in_graph(editor_objects_root: Handle<Pivot>, graph: &mut Graph) -> Self {
         let origin = PivotBuilder::new(
             BaseBuilder::new()
                 .with_name("Origin")
@@ -191,7 +193,7 @@ impl MoveGizmo {
         )
         .build(graph);
 
-        graph.link_nodes(origin, game_scene.editor_objects_root);
+        graph.link_nodes(origin, editor_objects_root);
 
         let smart_dot = make_smart_dot(graph);
         graph.link_nodes(smart_dot, origin);

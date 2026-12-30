@@ -391,7 +391,20 @@ impl ColliderShapeInteractionMode {
 
         let scene = &mut engine.scenes[game_scene.scene];
 
+        self.set_scene_visibility(scene, visibility);
+    }
+
+    fn set_scene_visibility(&mut self, scene: &mut Scene, visibility: bool) {
         self.shape_gizmo.set_visibility(scene, visibility);
+        self.move_gizmo.set_visible(
+            &mut scene.graph,
+            visibility && self.shape_gizmo.is_vector_handle(self.selected_handle),
+        );
+    }
+
+    pub fn destroy(self, scene: &mut Scene) {
+        self.shape_gizmo.destroy(scene);
+        self.move_gizmo.destroy(&mut scene.graph);
     }
 }
 
@@ -734,7 +747,7 @@ impl ColliderPlugin {
             .interaction_modes
             .remove_typed::<ColliderShapeInteractionMode>()
         {
-            mode.shape_gizmo.destroy(scene);
+            mode.destroy(scene);
         }
 
         let first_selected_collider = entry.selection.as_graph().and_then(|n| {
@@ -797,5 +810,111 @@ impl EditorPlugin for ColliderPlugin {
             let ui = editor.engine.user_interfaces.first();
             panel.destroy(ui);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fyrox::scene::{pivot::PivotBuilder, sprite::SpriteBuilder};
+    use std::sync::mpsc::channel;
+
+    struct TestShapeGizmo {
+        handle: Handle<Sprite>,
+        vector_handle: bool,
+    }
+
+    impl ShapeGizmoTrait for TestShapeGizmo {
+        fn for_each_handle(&self, func: &mut dyn FnMut(Handle<Sprite>)) {
+            func(self.handle);
+        }
+
+        fn handle_local_position(
+            &self,
+            _handle: Handle<Sprite>,
+            _collider: Handle<Node>,
+            _scene: &Scene,
+        ) -> Option<Vector3<f32>> {
+            None
+        }
+
+        fn value_by_handle(
+            &self,
+            _handle: Handle<Sprite>,
+            _collider: Handle<Node>,
+            _scene: &Scene,
+        ) -> Option<ShapeHandleValue> {
+            None
+        }
+
+        fn set_value_by_handle(
+            &self,
+            _handle: Handle<Sprite>,
+            _value: ShapeHandleValue,
+            _collider: Handle<Node>,
+            _scene: &mut Scene,
+        ) {
+        }
+
+        fn is_vector_handle(&self, handle: Handle<Sprite>) -> bool {
+            self.vector_handle && handle == self.handle
+        }
+    }
+
+    fn make_mode(
+        scene: &mut Scene,
+        vector_handle: bool,
+    ) -> (ColliderShapeInteractionMode, Handle<Pivot>, Handle<Sprite>) {
+        let root = PivotBuilder::new(BaseBuilder::new()).build(&mut scene.graph);
+        let sprite = SpriteBuilder::new(BaseBuilder::new()).build(&mut scene.graph);
+        let move_gizmo = MoveGizmo::new_in_graph(root, &mut scene.graph);
+        let move_origin = move_gizmo.origin;
+        let (sender, _receiver) = channel();
+        let mode = ColliderShapeInteractionMode {
+            collider: Handle::NONE,
+            shape_gizmo: Box::new(TestShapeGizmo {
+                handle: sprite,
+                vector_handle,
+            }),
+            move_gizmo,
+            drag_context: None,
+            selected_handle: sprite,
+            message_sender: MessageSender(sender),
+        };
+        (mode, move_origin, sprite)
+    }
+
+    #[test]
+    fn destroy_removes_both_shape_and_move_gizmos() {
+        let mut scene = Scene::new();
+        let (mode, move_origin, sprite) = make_mode(&mut scene, true);
+        assert!(scene.graph.is_valid_handle(move_origin));
+        assert!(scene.graph.is_valid_handle(sprite));
+
+        mode.destroy(&mut scene);
+
+        assert!(!scene.graph.is_valid_handle(move_origin));
+        assert!(!scene.graph.is_valid_handle(sprite));
+    }
+
+    #[test]
+    fn set_scene_visibility_hides_move_gizmo_on_deactivate() {
+        let mut scene = Scene::new();
+        let (mut mode, move_origin, _sprite) = make_mode(&mut scene, true);
+
+        mode.set_scene_visibility(&mut scene, true);
+        assert!(scene.graph[move_origin].visibility());
+
+        mode.set_scene_visibility(&mut scene, false);
+        assert!(!scene.graph[move_origin].visibility());
+    }
+
+    #[test]
+    fn set_scene_visibility_keeps_move_gizmo_hidden_without_vector_handle() {
+        let mut scene = Scene::new();
+        let (mut mode, move_origin, _sprite) = make_mode(&mut scene, false);
+
+        mode.set_scene_visibility(&mut scene, true);
+        assert!(!scene.graph[move_origin].visibility());
     }
 }
