@@ -1873,7 +1873,9 @@ impl Control for Inspector {
                     ui.post(self.handle, InspectorMessage::ContextChanged);
                     ui.send(
                         self.thumb,
-                        WidgetMessage::Visibility(self.context.is_root()),
+                        WidgetMessage::Visibility(
+                            self.context.is_root() && !self.context.entries.is_empty(),
+                        ),
                     );
                     ui.send(self.handle, InspectorMessage::SyncVisuals);
                 }
