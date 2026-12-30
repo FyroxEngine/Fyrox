@@ -137,7 +137,17 @@ impl<T: Pod> Visit for PodVecView<'_, T> {
                         bytes,
                     } => {
                         if *type_id == self.type_id {
-                            let len = bytes.len() / *element_size as usize;
+                            let expected_size = std::mem::size_of::<T>();
+                            if *element_size as usize != expected_size
+                                || expected_size == 0
+                                || bytes.len() % expected_size != 0
+                            {
+                                return Err(VisitError::User(format!(
+                                    "Invalid PodArray '{name}': element_size={element_size} (expected {expected_size}), bytes_len={}",
+                                    bytes.len()
+                                )));
+                            }
+                            let len = bytes.len() / expected_size;
                             let mut data = Vec::<T>::with_capacity(len);
                             unsafe {
                                 data.set_len(len);
@@ -174,14 +184,11 @@ impl<T: Pod> Visit for PodVecView<'_, T> {
                     type_id: T::type_id(),
                     element_size: std::mem::size_of::<T>() as u32,
                     bytes: unsafe {
-                        let mut data = self.vec.clone();
-                        let bytes = Vec::from_raw_parts(
-                            data.as_mut_ptr() as *mut u8,
-                            data.len() * std::mem::size_of::<T>(),
-                            data.capacity() * std::mem::size_of::<T>(),
-                        );
-                        std::mem::forget(data);
-                        bytes
+                        std::slice::from_raw_parts(
+                            self.vec.as_ptr() as *const u8,
+                            std::mem::size_of_val(self.vec.as_slice()),
+                        )
+                        .to_vec()
                     },
                 },
             ));
@@ -247,5 +254,82 @@ mod test {
         let mut v = Vec::<f64>::new();
         let p = PodVecView::from_pod_vec(&mut v);
         assert_eq!(p.type_id, 9_u8);
+    }
+
+    #[test]
+    fn pod_vec_view_round_trip() {
+        use crate::visitor::{Visit, Visitor};
+
+        let mut writer = Visitor::new();
+        let mut src_u32 = vec![1_u32, 0xDEAD_BEEF, u32::MAX];
+        let mut src_f64 = vec![1.5_f64, -2.25_f64];
+        let mut src_empty = Vec::<u32>::with_capacity(8);
+
+        PodVecView::from_pod_vec(&mut src_u32)
+            .visit("u32s", &mut writer)
+            .unwrap();
+        PodVecView::from_pod_vec(&mut src_f64)
+            .visit("f64s", &mut writer)
+            .unwrap();
+        PodVecView::from_pod_vec(&mut src_empty)
+            .visit("empty", &mut writer)
+            .unwrap();
+
+        let mut bytes = Vec::new();
+        writer.save_binary_to_memory(&mut bytes).unwrap();
+
+        let mut reader = Visitor::load_from_memory(&bytes).unwrap();
+        let mut dst_u32 = Vec::<u32>::new();
+        let mut dst_f64 = Vec::<f64>::new();
+        let mut dst_empty = vec![42_u32];
+
+        PodVecView::from_pod_vec(&mut dst_u32)
+            .visit("u32s", &mut reader)
+            .unwrap();
+        PodVecView::from_pod_vec(&mut dst_f64)
+            .visit("f64s", &mut reader)
+            .unwrap();
+        PodVecView::from_pod_vec(&mut dst_empty)
+            .visit("empty", &mut reader)
+            .unwrap();
+
+        assert_eq!(dst_u32, src_u32);
+        assert_eq!(dst_f64, src_f64);
+        assert!(dst_empty.is_empty());
+    }
+
+    #[test]
+    fn pod_vec_view_rejects_invalid_element_size_and_length() {
+        use crate::visitor::{
+            Visit, Visitor,
+            field::{Field, FieldKind},
+            pod::Pod,
+        };
+
+        for (element_size, bytes) in [
+            (0_u32, vec![1_u8, 2, 3, 4]),
+            (8_u32, vec![1_u8, 2, 3, 4, 5, 6, 7, 8]),
+            (4_u32, vec![1_u8, 2, 3, 4, 5]),
+        ] {
+            let mut writer = Visitor::new();
+            writer.current_node().fields.push(Field::new(
+                "bad",
+                FieldKind::PodArray {
+                    type_id: u32::type_id(),
+                    element_size,
+                    bytes,
+                },
+            ));
+            let mut serialized = Vec::new();
+            writer.save_binary_to_memory(&mut serialized).unwrap();
+
+            let mut reader = Visitor::load_from_memory(&serialized).unwrap();
+            let mut dst = Vec::<u32>::new();
+            assert!(
+                PodVecView::from_pod_vec(&mut dst)
+                    .visit("bad", &mut reader)
+                    .is_err()
+            );
+        }
     }
 }
