@@ -250,23 +250,26 @@ impl EnumPropertyEditorBuilder {
             .definition_container
             .unwrap_or_else(|| Arc::new(PropertyEditorDefinitionContainer::with_default_editors()));
 
-        let context = InspectorContext::from_object(InspectorContextArgs {
-            root_object,
-            object: value,
-            ctx,
-            definition_container: definition_container.clone(),
-            environment: self.environment.clone(),
-            layer_index: self.layer_index,
-            generate_property_string_values: self.generate_property_string_values,
-            filter: self.filter.clone(),
-            hide_name_column: false,
-            base_path: base_path.clone(),
-            has_parent_object,
-        });
-
-        let inspector = InspectorBuilder::new(WidgetBuilder::new())
-            .with_context(context)
-            .build(ctx);
+        let inspector = if value.fields_count() > 0 {
+            let context = InspectorContext::from_object(InspectorContextArgs {
+                root_object,
+                object: value,
+                ctx,
+                definition_container: definition_container.clone(),
+                environment: self.environment.clone(),
+                layer_index: self.layer_index,
+                generate_property_string_values: self.generate_property_string_values,
+                filter: self.filter.clone(),
+                hide_name_column: false,
+                base_path: base_path.clone(),
+                has_parent_object,
+            });
+            InspectorBuilder::new(WidgetBuilder::new())
+                .with_context(context)
+                .build(ctx)
+        } else {
+            Handle::NONE
+        };
 
         let editor = EnumPropertyEditor {
             widget: self
@@ -429,6 +432,8 @@ where
             .cast::<EnumPropertyEditor<T>>()
             .expect("Must be EnumPropertyEditor!");
 
+        let inspector = instance_ref.inspector;
+
         let variant_selector_ref = ctx
             .ui
             .node(instance_ref.variant_selector)
@@ -437,43 +442,43 @@ where
 
         let variant_index = (self.index_generator)(value);
         if Some(variant_index) != *variant_selector_ref.selection {
-            let environment = ctx.ui[instance_ref.inspector].context().environment.clone();
-            let mut selection_message = UiMessage::for_widget(
-                instance_ref.variant_selector,
-                DropdownListMessage::Selection(Some(variant_index)),
+            ctx.ui.send_message(
+                UiMessage::for_widget(
+                    instance_ref.variant_selector,
+                    DropdownListMessage::Selection(Some(variant_index)),
+                )
+                .with_flags(LOCAL_SYNC_FLAG),
             );
-            selection_message.flags = LOCAL_SYNC_FLAG;
-            ctx.ui.send_message(selection_message);
-
-            let inspector = instance_ref.inspector;
-
-            let context = InspectorContext::from_object(InspectorContextArgs {
-                root_object: ctx.root_object,
-                object: value,
-                ctx: &mut ctx.ui.build_ctx(),
-                definition_container: ctx.definition_container.clone(),
-                environment,
-                layer_index: ctx.layer_index + 1,
-                generate_property_string_values: ctx.generate_property_string_values,
-                filter: ctx.filter,
-                hide_name_column: false,
-                base_path: ctx.base_path.clone(),
-                has_parent_object: ctx.has_parent_object,
-            });
-
-            Ok(Some(UiMessage::for_widget(
-                inspector,
-                InspectorMessage::Context(context),
-            )))
-        } else {
-            let inspector_ctx = ctx.ui[instance_ref.inspector].context().clone();
-            if let Err(e) =
-                inspector_ctx.sync(SyncArgs::next_layer(value, instance_ref.inspector, ctx))
-            {
-                Err(InspectorError::Group(e))
+            if let Ok(inspector_ref) = ctx.ui.try_get(inspector) {
+                let environment = inspector_ref.context().environment.clone();
+                let context = InspectorContext::from_object(InspectorContextArgs {
+                    root_object: ctx.root_object,
+                    object: value,
+                    ctx: &mut ctx.ui.build_ctx(),
+                    definition_container: ctx.definition_container.clone(),
+                    environment,
+                    layer_index: ctx.layer_index + 1,
+                    generate_property_string_values: ctx.generate_property_string_values,
+                    filter: ctx.filter,
+                    hide_name_column: false,
+                    base_path: ctx.base_path.clone(),
+                    has_parent_object: ctx.has_parent_object,
+                });
+                Ok(Some(UiMessage::for_widget(
+                    inspector,
+                    InspectorMessage::Context(context),
+                )))
             } else {
                 Ok(None)
             }
+        } else {
+            if let Ok(inspector_ref) = ctx.ui.try_get(inspector) {
+                let inspector_ctx = inspector_ref.context().clone();
+                if let Err(e) = inspector_ctx.sync(SyncArgs::next_layer(value, inspector, ctx)) {
+                    return Err(InspectorError::Group(e));
+                }
+            }
+            Ok(None)
         }
     }
 
